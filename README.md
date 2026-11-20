@@ -43,7 +43,9 @@ El script usa el JDK 21 (el comando `java` del sistema apunta a Java 8), compila
   en `application.properties`.
 - **Usuario inicial:** si la tabla `usuario` está vacía, al arrancar se crea el usuario definido en
   `app.usuario-inicial.*` de `application.properties`, con la contraseña guardada con BCrypt.
-  **Cambia esa contraseña** antes de usar el sistema con datos reales.
+  La contraseña **no está en el repositorio**: defínela en la variable de entorno `APP_PASSWORD_INICIAL`
+  antes del primer arranque (por ejemplo `$env:APP_PASSWORD_INICIAL = '...'` en PowerShell). Si no está
+  definida, no se crea el usuario inicial.
 
 ## 3. Frontend (puerto 4200)
 

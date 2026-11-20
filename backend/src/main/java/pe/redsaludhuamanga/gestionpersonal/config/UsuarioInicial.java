@@ -39,6 +39,10 @@ public class UsuarioInicial implements ApplicationRunner {
     @Override
     public void run(ApplicationArguments args) {
         if (usuarios.count() == 0) {
+            if (password == null || password.isBlank()) {
+                log.warn("La tabla usuario está vacía y no se definió APP_PASSWORD_INICIAL: no se creó el usuario inicial.");
+                return;
+            }
             usuarios.save(new Usuario(username, auth.hash(password), nombre, area));
             log.info("Usuario inicial '{}' creado (ver app.usuario-inicial.* en application.properties).", username);
         }
