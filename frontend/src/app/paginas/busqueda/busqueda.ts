@@ -1,5 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { Component, effect, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ApiService, aErrorApi } from '../../core/api';
 import { ErrorApi, Trabajador } from '../../core/modelos';
@@ -7,9 +6,13 @@ import { Encabezado } from '../../compartido/encabezado';
 import { Icono } from '../../compartido/iconos';
 import { Pie } from '../../compartido/pie';
 
+/** Espera tras la última tecla antes de consultar al backend. */
+const ESPERA_MS = 300;
+const MINIMO = 2;
+
 @Component({
   selector: 'app-busqueda',
-  imports: [FormsModule, RouterLink, Encabezado, Pie, Icono],
+  imports: [RouterLink, Encabezado, Pie, Icono],
   templateUrl: './busqueda.html',
   styleUrl: './busqueda.scss',
 })
@@ -17,37 +20,61 @@ export class Busqueda {
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
 
-  protected texto = '';
+  protected readonly minimo = MINIMO;
+  /** Al volver desde el detalle se recupera la última búsqueda (?q=...). */
+  protected readonly texto = signal(inject(ActivatedRoute).snapshot.queryParamMap.get('q') ?? '');
   protected readonly buscado = signal<string | null>(null);
   protected readonly resultados = signal<Trabajador[]>([]);
   protected readonly cargando = signal(false);
   protected readonly error = signal<ErrorApi | null>(null);
 
+  /** Número de la consulta más reciente, para descartar respuestas que llegan tarde. */
+  private consulta = 0;
+
   constructor() {
-    // Al volver desde el detalle se repite la última búsqueda (?q=...)
-    const q = inject(ActivatedRoute).snapshot.queryParamMap.get('q');
-    if (q) {
-      this.texto = q;
-      void this.buscar();
-    }
+    // Busca a medida que el usuario escribe, con una pequeña espera entre teclas.
+    effect((onCleanup) => {
+      const q = this.texto().trim();
+      const n = ++this.consulta;
+      if (q.length < MINIMO) {
+        this.limpiar();
+        return;
+      }
+      const t = setTimeout(() => void this.buscar(q, n), ESPERA_MS);
+      onCleanup(() => clearTimeout(t));
+    });
   }
 
-  protected async buscar(): Promise<void> {
-    const q = this.texto.trim();
+  protected escribir(ev: Event): void {
+    this.texto.set((ev.target as HTMLInputElement).value);
+  }
+
+  protected borrar(campo: HTMLInputElement): void {
+    this.texto.set('');
+    campo.focus();
+  }
+
+  private limpiar(): void {
+    this.resultados.set([]);
+    this.buscado.set(null);
     this.error.set(null);
-    if (q.length < 2) {
-      this.error.set({ titulo: 'Búsqueda muy corta', mensaje: 'Ingrese al menos 2 caracteres del DNI o de los apellidos y nombres.' });
-      return;
-    }
+    this.cargando.set(false);
+    void this.router.navigate([], { queryParams: {}, replaceUrl: true });
+  }
+
+  private async buscar(q: string, n: number): Promise<void> {
     this.cargando.set(true);
     try {
-      this.resultados.set(await this.api.buscarTrabajadores(q));
+      const encontrados = await this.api.buscarTrabajadores(q);
+      if (n !== this.consulta) return; // el usuario siguió escribiendo
+      this.error.set(null);
+      this.resultados.set(encontrados);
       this.buscado.set(q);
       void this.router.navigate([], { queryParams: { q }, replaceUrl: true });
     } catch (e) {
-      this.error.set(aErrorApi(e));
+      if (n === this.consulta) this.error.set(aErrorApi(e));
     } finally {
-      this.cargando.set(false);
+      if (n === this.consulta) this.cargando.set(false);
     }
   }
 }

@@ -1,7 +1,7 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { ErrorApi, Registro, RegistroRequest, Resumen, TipoRegistro, Trabajador } from './modelos';
+import { ErrorApi, PeriodoVacaciones, Registro, RegistroRequest, Resumen, TipoRegistro, Trabajador } from './modelos';
 
 /** Acceso a la API REST del backend Spring Boot (vía el proxy /api de Angular). */
 @Injectable({ providedIn: 'root' })
@@ -24,6 +24,10 @@ export class ApiService {
 
   resumen(id: number, anio: number, mes: number): Promise<Resumen> {
     return firstValueFrom(this.http.get<Resumen>(`/api/trabajadores/${id}/resumen`, { params: { anio, mes } }));
+  }
+
+  vacacionesPorPeriodo(id: number, anio: number): Promise<PeriodoVacaciones[]> {
+    return firstValueFrom(this.http.get<PeriodoVacaciones[]>(`/api/trabajadores/${id}/vacaciones`, { params: { anio } }));
   }
 
   registros(id: number, desde: string, hasta: string, tipoId?: number): Promise<Registro[]> {

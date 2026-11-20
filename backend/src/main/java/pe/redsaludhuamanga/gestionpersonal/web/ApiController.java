@@ -67,6 +67,11 @@ public class ApiController {
         return trabajadores.resumen(id, anio, mes);
     }
 
+    @GetMapping("/trabajadores/{id}/vacaciones")
+    public List<PeriodoVacacionesDto> vacaciones(@PathVariable Integer id, @RequestParam int anio) {
+        return trabajadores.vacacionesPorPeriodo(id, anio);
+    }
+
     @GetMapping("/trabajadores/{id}/registros")
     public List<RegistroDto> registros(@PathVariable Integer id,
                                        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,

@@ -7,7 +7,18 @@
 }
 
 .buscador { padding: 20px 24px; display: flex; flex-direction: column; gap: 16px; }
-.fila { display: flex; gap: 12px; .control { flex: 1; } .btn { min-width: 104px; } }
+.campo { display: flex; flex-direction: column; }
+.caja { position: relative; display: flex; align-items: center;
+  .control { width: 100%; padding-left: 40px; padding-right: 40px; }
+  .control::-webkit-search-cancel-button { display: none; } }
+.lupa { position: absolute; left: 13px; color: var(--text-muted); pointer-events: none; }
+.limpiar { position: absolute; right: 8px; width: 28px; height: 28px; border: 0; border-radius: 6px; background: none;
+  display: flex; align-items: center; justify-content: center; color: var(--text-muted); cursor: pointer;
+  &:hover { background: var(--surface-page); color: var(--text-primary); } }
+.girando { position: absolute; right: 14px; width: 16px; height: 16px; border-radius: 50%;
+  border: 2px solid var(--primary-100); border-top-color: var(--primary-600); animation: girar .7s linear infinite; }
+@keyframes girar { to { transform: rotate(360deg); } }
+.ayuda { margin-top: 6px; font-size: 12px; color: var(--text-muted); }
 
 .resultados {
   overflow: hidden;

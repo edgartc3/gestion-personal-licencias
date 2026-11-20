@@ -9,6 +9,7 @@ import { Pie } from '../../compartido/pie';
 import { ModalEliminar } from './modales/modal-eliminar';
 import { ModalFormulario } from './modales/modal-formulario';
 import { ModalLista } from './modales/modal-lista';
+import { ModalPendientes } from './modales/modal-pendientes';
 import { ModalRegistro } from './modales/modal-registro';
 
 interface Celda {
@@ -23,6 +24,7 @@ interface Celda {
 /** Ventana abierta en este momento (solo una a la vez). */
 type Ventana =
   | { tipo: 'lista'; panel: ResumenTipo }
+  | { tipo: 'pendientes' }
   | { tipo: 'registro'; registro: Registro }
   | { tipo: 'formulario'; registro: Registro | null; fecha: string | null }
   | { tipo: 'eliminar'; registro: Registro };
@@ -31,7 +33,7 @@ const DIAS_SEMANA = ['LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB', 'DOM'];
 
 @Component({
   selector: 'app-detalle',
-  imports: [RouterLink, Encabezado, Pie, Icono, ModalLista, ModalRegistro, ModalFormulario, ModalEliminar],
+  imports: [RouterLink, Encabezado, Pie, Icono, ModalLista, ModalPendientes, ModalRegistro, ModalFormulario, ModalEliminar],
   templateUrl: './detalle.html',
   styleUrl: './detalle.scss',
 })
@@ -59,6 +61,9 @@ export class Detalle {
 
   /** Un panel por tipo de registro, en el orden del catálogo. */
   protected readonly paneles = computed(() => this.resumen()?.tipos ?? []);
+  /** El panel de vacaciones va aparte (ocupa dos filas); el resto, en la cuadrícula. */
+  protected readonly panelVacaciones = computed(() => this.paneles().find((p) => this.esVacaciones(p)));
+  protected readonly panelesLicencias = computed(() => this.paneles().filter((p) => !this.esVacaciones(p)));
 
   /** Semanas (lunes a domingo) que cubren el mes visible. */
   protected readonly semanas = computed<Celda[][]>(() => {
@@ -162,6 +167,12 @@ export class Detalle {
 
   protected abrirPanel(p: ResumenTipo): void {
     this.ventana.set({ tipo: 'lista', panel: p });
+  }
+
+  /** Franja de pendientes → saldo de vacaciones por periodo (no abre la lista del panel). */
+  protected verPendientes(ev: MouseEvent): void {
+    ev.stopPropagation();
+    this.ventana.set({ tipo: 'pendientes' });
   }
 
   // ---------- Calendario ----------

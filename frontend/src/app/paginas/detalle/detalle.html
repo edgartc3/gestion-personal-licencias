@@ -31,16 +31,34 @@
         </div>
 
         <div class="paneles">
-          @for (p of paneles(); track p.tipo.id) {
-            <button type="button" class="tarjeta panel" [class.vacaciones]="esVacaciones(p)" (click)="abrirPanel(p)">
+          <!-- Vacaciones: ocupa las dos filas -->
+          @if (panelVacaciones(); as p) {
+            @if (resumen(); as r) {
+              <div class="tarjeta panel vacaciones" (click)="abrirPanel(p)">
+                <span class="panel-titulo"><span class="punto" [style.background]="p.tipo.color"></span>{{ p.tipo.nombre }}</span>
+                <!-- Fila 1: usados en el mes + anual -->
+                <span class="panel-cifras">
+                  <span class="cifra apilada"><b>{{ r.vacaciones.usadosMes }}</b>
+                    <small>{{ r.vacaciones.usadosMes === 1 ? 'día usado' : 'días usados' }} en {{ mesMinuscula() }}</small></span>
+                  <span class="anual grande"><small>Anual</small><b>{{ p.diasAnio }} {{ p.diasAnio === 1 ? 'día' : 'días' }}</b></span>
+                </span>
+                <!-- Fila 2: franja de pendientes -->
+                <button type="button" class="franja-pendientes" (click)="verPendientes($event)"
+                        title="Ver el saldo de vacaciones por periodo">
+                  <span class="cifra apilada"><b>{{ r.vacaciones.pendientes }}</b>
+                    <small>{{ r.vacaciones.pendientes === 1 ? 'día pendiente' : 'días pendientes' }}</small></span>
+                  <app-icono nombre="siguiente" [tamano]="20" />
+                </button>
+                <button type="button" class="ver" (click)="$event.stopPropagation(); abrirPanel(p)">Ver detalle →</button>
+              </div>
+            }
+          }
+
+          @for (p of panelesLicencias(); track p.tipo.id) {
+            <button type="button" class="tarjeta panel" (click)="abrirPanel(p)">
               <span class="panel-titulo"><span class="punto" [style.background]="p.tipo.color"></span>{{ p.tipo.nombre }}</span>
               <span class="panel-cifras">
-                @if (esVacaciones(p) && resumen(); as r) {
-                  <span class="cifra"><b>{{ r.vacaciones.usadosMes }}</b><small>usados en {{ mesMinuscula() }}</small></span>
-                  <span class="cifra pendientes"><b>{{ r.vacaciones.pendientes }}</b><small>pendientes</small></span>
-                } @else {
-                  <span class="cifra"><b>{{ p.diasMes }}</b><small>{{ p.diasMes === 1 ? 'día' : 'días' }} en {{ mesMinuscula() }}</small></span>
-                }
+                <span class="cifra apilada"><b>{{ p.diasMes }}</b><small>{{ p.diasMes === 1 ? 'día' : 'días' }} en {{ mesMinuscula() }}</small></span>
                 <span class="anual"><small>Anual</small><b>{{ p.diasAnio }} {{ p.diasAnio === 1 ? 'día' : 'días' }}</b></span>
               </span>
               <span class="ver">Ver detalle →</span>
@@ -99,6 +117,10 @@
             <app-modal-lista [trabajador]="t" [panel]="v.panel" [anio]="anio()"
                              [pendientes]="resumen()?.vacaciones?.pendientes ?? 0"
                              (cerrar)="cerrarVentana()" (verRegistro)="verRegistro($event)" />
+          }
+          @case ('pendientes') {
+            <app-modal-pendientes [trabajador]="t" [tipo]="panelVacaciones()?.tipo" [anio]="anio()"
+                                  [pendientes]="resumen()?.vacaciones?.pendientes ?? 0" (cerrar)="cerrarVentana()" />
           }
           @case ('registro') {
             <app-modal-registro [trabajador]="t" [registro]="v.registro" (cerrar)="cerrarVentana()"

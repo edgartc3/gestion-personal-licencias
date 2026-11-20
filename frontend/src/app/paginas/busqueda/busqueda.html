@@ -7,13 +7,24 @@
       <p>Busque al trabajador por DNI o por apellidos y nombres para ver sus licencias y vacaciones.</p>
     </div>
 
-    <form class="tarjeta buscador" (ngSubmit)="buscar()" novalidate>
+    <div class="tarjeta buscador" role="search">
       <div class="campo">
         <label for="q">DNI y/o nombres</label>
-        <div class="fila">
-          <input id="q" name="q" class="control" placeholder="Ej.: 45871236 o Quispe" [(ngModel)]="texto" autofocus />
-          <button type="submit" class="btn btn-primario" [disabled]="cargando()">{{ cargando() ? 'Buscando…' : 'Buscar' }}</button>
+        <div class="caja">
+          <app-icono class="lupa" nombre="buscar" [tamano]="18" />
+          <input #campo id="q" type="search" class="control" placeholder="Ej.: 45871236 o Quispe" autocomplete="off"
+                 [value]="texto()" (input)="escribir($event)" (keydown.escape)="borrar(campo)" autofocus />
+          @if (cargando()) {
+            <span class="girando" aria-label="Buscando"></span>
+          } @else if (texto()) {
+            <button type="button" class="limpiar" (click)="borrar(campo)" aria-label="Borrar búsqueda">
+              <app-icono nombre="cerrar" [tamano]="16" />
+            </button>
+          }
         </div>
+        @if (texto().trim().length < minimo) {
+          <small class="ayuda">Los resultados aparecen mientras escribe (mínimo {{ minimo }} caracteres).</small>
+        }
       </div>
       @if (error(); as e) {
         <div class="alerta-error" role="alert">
@@ -21,10 +32,10 @@
           <div><strong>{{ e.titulo }}</strong><p>{{ e.mensaje }}</p></div>
         </div>
       }
-    </form>
+    </div>
 
     @if (buscado(); as q) {
-      <section class="tarjeta resultados">
+      <section class="tarjeta resultados" aria-live="polite">
         <h2>{{ resultados().length }} {{ resultados().length === 1 ? 'resultado' : 'resultados' }} para "{{ q }}"</h2>
         @if (resultados().length) {
           <table>

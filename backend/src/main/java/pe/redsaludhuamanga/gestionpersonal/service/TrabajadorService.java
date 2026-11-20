@@ -14,6 +14,7 @@ import pe.redsaludhuamanga.gestionpersonal.web.dto.Dtos.*;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
+import java.util.stream.IntStream;
 
 @Service
 @Transactional(readOnly = true)
@@ -75,5 +76,22 @@ public class TrabajadorService {
         VacacionesDto vacaciones = new VacacionesDto(t.getDiasVacaciones(), vac.diasAnio(),
                 Math.max(0, t.getDiasVacaciones() - vac.diasAnio()), vac.diasMes());
         return new ResumenDto(anio, mes, porTipo, vacaciones);
+    }
+
+    /** Saldo de vacaciones de los últimos 3 periodos (del año indicado hacia atrás). */
+    public List<PeriodoVacacionesDto> vacacionesPorPeriodo(Integer trabajadorId, int anio) {
+        Trabajador t = obtenerEntidad(trabajadorId);
+        LocalDate desde = LocalDate.of(anio - 2, 1, 1);
+        LocalDate hasta = LocalDate.of(anio, 12, 31);
+        List<Registro> vacaciones = registros.enRango(trabajadorId, desde, hasta).stream()
+                .filter(r -> r.getTipo().esVacaciones())
+                .toList();
+        return IntStream.iterate(anio, a -> a >= anio - 2, a -> a - 1).mapToObj(a -> {
+            LocalDate ini = LocalDate.of(a, 1, 1);
+            LocalDate fin = LocalDate.of(a, 12, 31);
+            int usados = vacaciones.stream().mapToInt(r -> r.diasDentroDe(ini, fin)).sum();
+            int asignados = t.getDiasVacaciones();
+            return new PeriodoVacacionesDto(a, asignados, usados, Math.max(0, asignados - usados));
+        }).toList();
     }
 }

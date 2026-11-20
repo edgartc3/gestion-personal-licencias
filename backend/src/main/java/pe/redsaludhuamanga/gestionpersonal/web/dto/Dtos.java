@@ -64,6 +64,10 @@ public final class Dtos {
     public record ResumenTipoDto(TipoRegistroDto tipo, int diasMes, int diasAnio) {
     }
 
+    /** Saldo de vacaciones de un periodo (año calendario). */
+    public record PeriodoVacacionesDto(int anio, int asignados, int usados, int pendientes) {
+    }
+
     public record VacacionesDto(int asignados, int usadosAnio, int pendientes, int usadosMes) {
     }
 

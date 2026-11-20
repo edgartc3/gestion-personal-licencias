@@ -17,28 +17,43 @@
   h2 { font-size: 16px; font-weight: 700; }
   span { font-size: 12px; color: var(--text-muted); } }
 
-.paneles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
+/* Vacaciones ocupa la primera columna en las dos filas; las 9 licencias, 5 columnas a su derecha. */
+.paneles { display: grid; grid-template-columns: 256px repeat(5, minmax(0, 1fr)); gap: 16px; }
 
 .panel {
   text-align: left; padding: 16px; display: flex; flex-direction: column; gap: 12px; min-height: 141px;
-  color: inherit; transition: border-color .15s, box-shadow .15s;
+  color: inherit; cursor: pointer; transition: border-color .15s, box-shadow .15s;
   &:hover { border-color: var(--primary-600); box-shadow: 0 4px 14px rgba(41, 134, 226, .12); }
-  &.vacaciones { background: var(--primary-50); border-color: var(--primary-600); }
+  &.vacaciones { grid-row: span 2; justify-content: space-between; padding: 16px 18px;
+    background: var(--primary-50); border-color: var(--primary-600); }
 }
 .panel-titulo { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; font-weight: 600; line-height: 16px; min-height: 32px; }
+.vacaciones .panel-titulo { min-height: 0; }
 .punto { flex: none; width: 10px; height: 10px; border-radius: 3px; margin-top: 3px; }
-.panel-cifras { display: flex; align-items: center; gap: 10px; }
-.cifra { display: flex; align-items: baseline; gap: 6px; flex: 1; min-width: 0;
-  b { font-size: 28px; font-weight: 700; color: var(--primary-700); line-height: 1; }
-  small { font-size: 11px; color: var(--text-muted); line-height: 13px; }
-  &.pendientes b { color: var(--success-600); } }
-.vacaciones .cifra { flex: none; flex-direction: column; gap: 2px; }
-.vacaciones .cifra + .cifra { margin-left: 4px; }
-.anual { margin-left: auto; flex: none; width: 58px; height: 58px; border-radius: 50%; background: var(--primary-100);
+.panel-cifras { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cifra { display: flex; flex-direction: column; gap: 2px; min-width: 0;
+  b { font-size: 28px; font-weight: 700; color: var(--primary-700); line-height: 1.1; }
+  small { font-size: 11px; color: var(--text-muted); line-height: 13px; } }
+.vacaciones .cifra b { font-size: 30px; }
+.vacaciones .cifra small { font-size: 12px; line-height: 15px; }
+.anual { flex: none; width: 54px; height: 54px; border-radius: 50%; background: var(--primary-100);
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   small { font-size: 10px; color: var(--text-muted); }
-  b { font-size: 12px; font-weight: 700; color: var(--text-primary); } }
+  b { font-size: 12px; font-weight: 700; color: var(--text-primary); }
+  &.grande { width: 64px; height: 64px; b { font-size: 13px; } } }
 .ver { font-size: 12px; font-weight: 600; color: var(--primary-700); }
+button.ver { align-self: flex-start; border: 0; background: none; padding: 0; cursor: pointer;
+  &:hover { text-decoration: underline; } }
+
+/* Franja de pendientes (segunda fila del panel de vacaciones) */
+.franja-pendientes {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%;
+  padding: 10px 12px 10px 14px; border: 0; border-radius: 10px; background: var(--success-50);
+  color: var(--text-muted); text-align: left; cursor: pointer; transition: background .15s;
+  .cifra b { color: var(--success-600); }
+  &:hover { background: var(--success-100); color: var(--text-primary); }
+  &:focus-visible { outline: 2px solid var(--success-600); outline-offset: 2px; }
+}
 
 /* ---------- Calendario ---------- */
 .calendario { overflow: hidden; }
@@ -76,10 +91,11 @@
   &:hover { filter: brightness(1.08); box-shadow: 0 1px 4px rgba(0, 0, 0, .2); }
 }
 
-@media (max-width: 1200px) { .paneles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 1200px) { .paneles { grid-template-columns: 240px repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 800px) {
   .contenido { padding: 20px 16px 32px; }
   .paneles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .panel.vacaciones { grid-row: auto; grid-column: 1 / -1; gap: 12px; }
   .barra .ayuda { display: none; }
   .celda { min-height: 72px; }
   .evento { font-size: 0; height: 6px; padding: 0; }

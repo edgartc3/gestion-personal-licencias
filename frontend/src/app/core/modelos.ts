@@ -59,6 +59,14 @@ export interface Resumen {
 }
 
 /** Error que el backend devuelve como {titulo, mensaje}. */
+/** Saldo de vacaciones de un periodo (año calendario). */
+export interface PeriodoVacaciones {
+  anio: number;
+  asignados: number;
+  usados: number;
+  pendientes: number;
+}
+
 export interface ErrorApi {
   titulo: string;
   mensaje: string;

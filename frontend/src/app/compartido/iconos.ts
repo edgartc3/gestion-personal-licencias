@@ -1,6 +1,6 @@
 import { Component, input } from '@angular/core';
 
-export type NombreIcono = 'editar' | 'eliminar' | 'cerrar' | 'ver' | 'alerta' | 'calendario' | 'volver';
+export type NombreIcono = 'editar' | 'eliminar' | 'cerrar' | 'ver' | 'alerta' | 'calendario' | 'volver' | 'siguiente' | 'buscar';
 
 /** Íconos SVG en línea (trazo 2px, estilo de los íconos del Figma). */
 @Component({
@@ -16,6 +16,8 @@ export type NombreIcono = 'editar' | 'eliminar' | 'cerrar' | 'ver' | 'alerta' | 
         @case ('alerta') { <circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/> }
         @case ('calendario') { <rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/> }
         @case ('volver') { <path d="m12 19-7-7 7-7"/><path d="M19 12H5"/> }
+        @case ('siguiente') { <path d="m9 18 6-6-6-6"/> }
+        @case ('buscar') { <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/> }
       }
     </svg>
   `,
