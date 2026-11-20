@@ -22,11 +22,16 @@
 
 .panel {
   text-align: left; padding: 16px; display: flex; flex-direction: column; gap: 12px; min-height: 141px;
-  color: inherit; cursor: pointer; transition: border-color .15s, box-shadow .15s;
-  &:hover { border-color: var(--primary-600); box-shadow: 0 4px 14px rgba(41, 134, 226, .12); }
+  color: inherit; cursor: pointer; transition: border-color .15s, box-shadow .15s, background-color .15s, transform .15s;
+  /* Resaltado al pasar el cursor: borde primario, fondo tenue, sombra y leve elevación */
+  &:hover { border-color: var(--primary-600); background: var(--primary-50);
+    box-shadow: 0 6px 18px rgba(41, 134, 226, .18); transform: translateY(-2px); }
+  &:focus-visible { outline: 2px solid var(--primary-600); outline-offset: 2px; }
   &.vacaciones { grid-row: span 2; justify-content: space-between; padding: 16px 18px;
-    background: var(--primary-50); border-color: var(--primary-600); }
+    background: var(--primary-50); border-color: var(--primary-600);
+    &:hover { background: var(--primary-50); } }
 }
+@media (prefers-reduced-motion: reduce) { .panel, .panel:hover { transition: none; transform: none; } }
 .panel-titulo { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; font-weight: 600; line-height: 16px; min-height: 32px; }
 .vacaciones .panel-titulo { min-height: 0; }
 .punto { flex: none; width: 10px; height: 10px; border-radius: 3px; margin-top: 3px; }
@@ -41,9 +46,10 @@
   small { font-size: 10px; color: var(--text-muted); }
   b { font-size: 12px; font-weight: 700; color: var(--text-primary); }
   &.grande { width: 64px; height: 64px; b { font-size: 13px; } } }
-.ver { font-size: 12px; font-weight: 600; color: var(--primary-700); }
-button.ver { align-self: flex-start; border: 0; background: none; padding: 0; cursor: pointer;
-  &:hover { text-decoration: underline; } }
+/* Cabecera + fila 1 del panel de vacaciones (botón sin estilo propio; el hover lo da la tarjeta) */
+.vac-principal { display: flex; flex-direction: column; gap: 16px; width: 100%; padding: 0; border: 0;
+  background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+  &:focus-visible { outline: 2px solid var(--primary-600); outline-offset: 4px; border-radius: 6px; } }
 
 /* Franja de pendientes (segunda fila del panel de vacaciones) */
 .franja-pendientes {

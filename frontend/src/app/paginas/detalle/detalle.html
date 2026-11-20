@@ -35,13 +35,16 @@
           @if (panelVacaciones(); as p) {
             @if (resumen(); as r) {
               <div class="tarjeta panel vacaciones" (click)="abrirPanel(p)">
-                <span class="panel-titulo"><span class="punto" [style.background]="p.tipo.color"></span>{{ p.tipo.nombre }}</span>
-                <!-- Fila 1: usados en el mes + anual -->
-                <span class="panel-cifras">
-                  <span class="cifra apilada"><b>{{ r.vacaciones.usadosMes }}</b>
-                    <small>{{ r.vacaciones.usadosMes === 1 ? 'día usado' : 'días usados' }} en {{ mesMinuscula() }}</small></span>
-                  <span class="anual grande"><small>Anual</small><b>{{ p.diasAnio }} {{ p.diasAnio === 1 ? 'día' : 'días' }}</b></span>
-                </span>
+                <!-- Cabecera + fila 1 (usados en el mes + anual): abre la lista de vacaciones -->
+                <button type="button" class="vac-principal" (click)="$event.stopPropagation(); abrirPanel(p)"
+                        [attr.aria-label]="'Ver registros de ' + p.tipo.nombre">
+                  <span class="panel-titulo"><span class="punto" [style.background]="p.tipo.color"></span>{{ p.tipo.nombre }}</span>
+                  <span class="panel-cifras">
+                    <span class="cifra apilada"><b>{{ r.vacaciones.usadosMes }}</b>
+                      <small>{{ r.vacaciones.usadosMes === 1 ? 'día usado' : 'días usados' }} en {{ mesMinuscula() }}</small></span>
+                    <span class="anual grande"><small>Anual</small><b>{{ p.diasAnio }} {{ p.diasAnio === 1 ? 'día' : 'días' }}</b></span>
+                  </span>
+                </button>
                 <!-- Fila 2: franja de pendientes -->
                 <button type="button" class="franja-pendientes" (click)="verPendientes($event)"
                         title="Ver el saldo de vacaciones por periodo">
@@ -49,7 +52,6 @@
                     <small>{{ r.vacaciones.pendientes === 1 ? 'día pendiente' : 'días pendientes' }}</small></span>
                   <app-icono nombre="siguiente" [tamano]="20" />
                 </button>
-                <button type="button" class="ver" (click)="$event.stopPropagation(); abrirPanel(p)">Ver detalle →</button>
               </div>
             }
           }
@@ -61,7 +63,6 @@
                 <span class="cifra apilada"><b>{{ p.diasMes }}</b><small>{{ p.diasMes === 1 ? 'día' : 'días' }} en {{ mesMinuscula() }}</small></span>
                 <span class="anual"><small>Anual</small><b>{{ p.diasAnio }} {{ p.diasAnio === 1 ? 'día' : 'días' }}</b></span>
               </span>
-              <span class="ver">Ver detalle →</span>
             </button>
           }
         </div>
