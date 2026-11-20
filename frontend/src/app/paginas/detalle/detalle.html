@@ -1,0 +1,123 @@
+<div class="pagina">
+  <app-encabezado />
+
+  <main class="contenido">
+    <a class="volver" routerLink="/busqueda" [queryParams]="q ? { q } : {}">
+      <app-icono nombre="volver" [tamano]="16" /> Volver a la búsqueda
+    </a>
+
+    @if (error(); as e) {
+      <div class="alerta-error" role="alert">
+        <app-icono nombre="alerta" [tamano]="20" />
+        <div><strong>{{ e.titulo }}</strong><p>{{ e.mensaje }}</p></div>
+      </div>
+    }
+
+    @if (trabajador(); as t) {
+      <!-- Ficha del trabajador -->
+      <section class="tarjeta ficha">
+        <span class="avatar">{{ t.iniciales }}</span>
+        <div>
+          <h1>{{ t.nombreCompleto }}</h1>
+          <p>DNI {{ t.dni }} · {{ t.cargo }} · {{ t.establecimiento }} · {{ t.regimenLaboral }}</p>
+        </div>
+      </section>
+
+      <!-- Sección 1 · Resumen -->
+      <section>
+        <div class="seccion-titulo">
+          <h2>Resumen de licencias y vacaciones</h2>
+          <span>{{ tituloMes() }} · haga clic en un panel para ver el detalle</span>
+        </div>
+
+        <div class="paneles">
+          @for (p of paneles(); track p.tipo.id) {
+            <button type="button" class="tarjeta panel" [class.vacaciones]="esVacaciones(p)" (click)="abrirPanel(p)">
+              <span class="panel-titulo"><span class="punto" [style.background]="p.tipo.color"></span>{{ p.tipo.nombre }}</span>
+              <span class="panel-cifras">
+                @if (esVacaciones(p) && resumen(); as r) {
+                  <span class="cifra"><b>{{ r.vacaciones.usadosMes }}</b><small>usados en {{ mesMinuscula() }}</small></span>
+                  <span class="cifra pendientes"><b>{{ r.vacaciones.pendientes }}</b><small>pendientes</small></span>
+                } @else {
+                  <span class="cifra"><b>{{ p.diasMes }}</b><small>{{ p.diasMes === 1 ? 'día' : 'días' }} en {{ mesMinuscula() }}</small></span>
+                }
+                <span class="anual"><small>Anual</small><b>{{ p.diasAnio }} {{ p.diasAnio === 1 ? 'día' : 'días' }}</b></span>
+              </span>
+              <span class="ver">Ver detalle →</span>
+            </button>
+          }
+        </div>
+      </section>
+
+      <!-- Sección 2 · Calendario -->
+      <section class="tarjeta calendario">
+        <div class="barra">
+          <button type="button" class="btn-hoy" (click)="irAHoy()">Hoy</button>
+          <button type="button" class="flecha" (click)="moverMes(-1)" aria-label="Mes anterior">‹</button>
+          <button type="button" class="flecha" (click)="moverMes(1)" aria-label="Mes siguiente">›</button>
+          <h2>{{ tituloMes() }}</h2>
+          <span class="ayuda">Haga clic en un día para crear un nuevo registro</span>
+        </div>
+
+        @if (leyenda().length) {
+          <div class="leyenda">
+            @for (t of leyenda(); track t.id) {
+              <span><i [style.background]="t.color"></i>{{ t.nombre }}</span>
+            }
+          </div>
+        }
+
+        <div class="grilla" role="grid" [attr.aria-label]="'Calendario de ' + tituloMes()">
+          <div class="fila cabecera" role="row">
+            @for (d of diasSemana; track d) { <div role="columnheader">{{ d }}</div> }
+          </div>
+          @for (semana of semanas(); track semana[0].fecha) {
+            <div class="fila" role="row">
+              @for (c of semana; track c.fecha) {
+                <div role="gridcell" class="celda" [class.fuera]="!c.delMes" [class.finde]="c.finDeSemana"
+                     [attr.tabindex]="c.delMes ? 0 : null" (click)="clicDia(c)" (keydown.enter)="clicDia(c)"
+                     [attr.aria-label]="c.delMes ? 'Crear registro el ' + c.dia + ' de ' + mesMinuscula() : null">
+                  <span class="dia" [class.hoy]="c.hoy">{{ c.dia }}</span>
+                  @for (r of c.eventos; track r.id; let i = $index) {
+                    <button type="button" class="evento" [style.background]="r.tipo.color"
+                            (click)="clicEvento($event, r)" (keydown.enter)="$event.stopPropagation()"
+                            [title]="r.tipo.nombre + (r.documento ? ' – ' + r.documento : '')">
+                      {{ r.tipo.nombreCorto }}
+                    </button>
+                  }
+                </div>
+              }
+            </div>
+          }
+        </div>
+      </section>
+
+      <!-- Ventanas emergentes -->
+      @if (ventana(); as v) {
+        @switch (v.tipo) {
+          @case ('lista') {
+            <app-modal-lista [trabajador]="t" [panel]="v.panel" [anio]="anio()"
+                             [pendientes]="resumen()?.vacaciones?.pendientes ?? 0"
+                             (cerrar)="cerrarVentana()" (verRegistro)="verRegistro($event)" />
+          }
+          @case ('registro') {
+            <app-modal-registro [trabajador]="t" [registro]="v.registro" (cerrar)="cerrarVentana()"
+                                (editar)="editar(v.registro)" (eliminar)="pedirEliminar(v.registro)" />
+          }
+          @case ('formulario') {
+            <app-modal-formulario [trabajador]="t" [tipos]="tipos()" [registro]="v.registro" [fechaInicial]="v.fecha"
+                                  (cerrar)="cerrarVentana()" (cancelar)="cancelarSobre(v.registro)" (guardado)="alGuardar($event)" />
+          }
+          @case ('eliminar') {
+            <app-modal-eliminar [trabajador]="t" [registro]="v.registro" (cerrar)="cerrarVentana()"
+                                (cancelar)="cancelarSobre(v.registro)" (eliminado)="alEliminar()" />
+          }
+        }
+      }
+    } @else if (!error()) {
+      <p class="cargando">Cargando…</p>
+    }
+  </main>
+
+  <app-pie />
+</div>

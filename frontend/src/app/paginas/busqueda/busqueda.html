@@ -1,0 +1,54 @@
+<div class="pagina">
+  <app-encabezado />
+
+  <main class="contenido">
+    <div class="titulo">
+      <h1>Búsqueda de personal</h1>
+      <p>Busque al trabajador por DNI o por apellidos y nombres para ver sus licencias y vacaciones.</p>
+    </div>
+
+    <form class="tarjeta buscador" (ngSubmit)="buscar()" novalidate>
+      <div class="campo">
+        <label for="q">DNI y/o nombres</label>
+        <div class="fila">
+          <input id="q" name="q" class="control" placeholder="Ej.: 45871236 o Quispe" [(ngModel)]="texto" autofocus />
+          <button type="submit" class="btn btn-primario" [disabled]="cargando()">{{ cargando() ? 'Buscando…' : 'Buscar' }}</button>
+        </div>
+      </div>
+      @if (error(); as e) {
+        <div class="alerta-error" role="alert">
+          <app-icono nombre="alerta" [tamano]="20" />
+          <div><strong>{{ e.titulo }}</strong><p>{{ e.mensaje }}</p></div>
+        </div>
+      }
+    </form>
+
+    @if (buscado(); as q) {
+      <section class="tarjeta resultados">
+        <h2>{{ resultados().length }} {{ resultados().length === 1 ? 'resultado' : 'resultados' }} para "{{ q }}"</h2>
+        @if (resultados().length) {
+          <table>
+            <thead><tr><th class="n">N°</th><th>APELLIDOS Y NOMBRES</th><th class="d">DETALLE</th></tr></thead>
+            <tbody>
+              @for (t of resultados(); track t.id; let i = $index) {
+                <tr [routerLink]="['/trabajadores', t.id]" [queryParams]="{ q }">
+                  <td class="n">{{ i + 1 }}</td>
+                  <td><strong>{{ t.nombreCompleto }}</strong><span>DNI {{ t.dni }}</span></td>
+                  <td class="d">
+                    <a class="ver" [routerLink]="['/trabajadores', t.id]" [queryParams]="{ q }" [attr.aria-label]="'Ver detalle de ' + t.nombreCompleto">
+                      <app-icono nombre="ver" />
+                    </a>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        } @else {
+          <p class="vacio">No se encontraron trabajadores. Revise el DNI o los apellidos e intente nuevamente.</p>
+        }
+      </section>
+    }
+  </main>
+
+  <app-pie />
+</div>

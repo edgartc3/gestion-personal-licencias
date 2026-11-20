@@ -1,0 +1,41 @@
+<div class="pantalla">
+  <section class="marca">
+    <app-logo [tamano]="88" />
+    <h1>RED DE SALUD HUAMANGA</h1>
+    <p class="mision">Somos una institución que brinda atención integral de salud a la población.</p>
+    <span class="linea"></span>
+    <p class="sistema">Sistema de Gestión de Personal<br />Registro de licencias y vacaciones</p>
+  </section>
+
+  <section class="acceso">
+    <form class="tarjeta-login" (ngSubmit)="ingresar()" novalidate>
+      <h2>Iniciar sesión</h2>
+      <p class="sub">Ingrese sus credenciales para acceder al sistema.</p>
+
+      @if (error(); as e) {
+        <div class="alerta-error" role="alert">
+          <app-icono nombre="alerta" [tamano]="20" />
+          <div><strong>{{ e.titulo }}</strong><p>{{ e.mensaje }}</p></div>
+        </div>
+      }
+
+      <div class="campo">
+        <label for="usuario">Usuario</label>
+        <input id="usuario" name="usuario" class="control" [class.invalido]="error()" autocomplete="username"
+               placeholder="Ingrese su usuario" [(ngModel)]="username" autofocus />
+      </div>
+      <div class="campo">
+        <label for="clave">Contraseña</label>
+        <input id="clave" name="clave" type="password" class="control" [class.invalido]="error()"
+               autocomplete="current-password" placeholder="Ingrese su contraseña" [(ngModel)]="password" />
+      </div>
+
+      <button type="submit" class="btn btn-primario" [disabled]="cargando()">
+        {{ cargando() ? 'Ingresando…' : 'Ingresar' }}
+      </button>
+      <p class="ayuda">¿Olvidó su contraseña? Comuníquese con la Oficina de Informática.</p>
+    </form>
+
+    <app-pie class="pie" [borde]="false" />
+  </section>
+</div>
