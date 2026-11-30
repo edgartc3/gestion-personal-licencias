@@ -1,7 +1,7 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { ErrorApi, PeriodoVacaciones, Registro, RegistroRequest, Resumen, TipoRegistro, Trabajador } from './modelos';
+import { ErrorApi, Registro, RegistroRequest, Resumen, TipoRegistro, Trabajador } from './modelos';
 
 /** Acceso a la API REST del backend Spring Boot (vía el proxy /api de Angular). */
 @Injectable({ providedIn: 'root' })
@@ -26,10 +26,6 @@ export class ApiService {
     return firstValueFrom(this.http.get<Resumen>(`/api/trabajadores/${id}/resumen`, { params: { anio, mes } }));
   }
 
-  vacacionesPorPeriodo(id: number, anio: number): Promise<PeriodoVacaciones[]> {
-    return firstValueFrom(this.http.get<PeriodoVacaciones[]>(`/api/trabajadores/${id}/vacaciones`, { params: { anio } }));
-  }
-
   registros(id: number, desde: string, hasta: string, tipoId?: number): Promise<Registro[]> {
     const params: Record<string, string | number> = { desde, hasta };
     if (tipoId != null) params['tipoId'] = tipoId;
@@ -47,6 +43,82 @@ export class ApiService {
   eliminarRegistro(id: number): Promise<void> {
     return firstValueFrom(this.http.delete<void>(`/api/registros/${id}`));
   }
+
+  /**
+   * Reporte PDF de vacaciones y licencias. Sin desde/hasta = todo el historial; sin tipos = todos.
+   * Devuelve el archivo y el nombre que indica el encabezado Content-Disposition (null si no viene).
+   */
+  reportePdf(id: number, opciones: { desde?: string; hasta?: string; tipos?: number[] }): Promise<Descarga> {
+    const params: Record<string, string> = {};
+    if (opciones.desde) params['desde'] = opciones.desde;
+    if (opciones.hasta) params['hasta'] = opciones.hasta;
+    if (opciones.tipos?.length) params['tipos'] = opciones.tipos.join(',');
+    return this.descargar(`/api/trabajadores/${id}/reporte`, params);
+  }
+
+  /** Kardex de asistencia de todo el personal en Excel: una hoja por cada mes (1-12) elegido del año. */
+  kardexExcel(anio: number, meses: number[]): Promise<Descarga> {
+    return this.descargar('/api/reportes/kardex', { anio: String(anio), meses: meses.join(',') });
+  }
+
+  /** Descarga un archivo y toma su nombre del encabezado Content-Disposition (null si no viene). */
+  private async descargar(url: string, params: Record<string, string>): Promise<Descarga> {
+    try {
+      const res = await firstValueFrom(this.http.get(url, { params, responseType: 'blob', observe: 'response' }));
+      return { archivo: res.body ?? new Blob([]),
+               nombre: nombreDeContentDisposition(res.headers.get('Content-Disposition')) };
+    } catch (e) {
+      // Con responseType 'blob' el error {titulo, mensaje} también llega como Blob: se convierte a JSON
+      if (e instanceof HttpErrorResponse && e.error instanceof Blob) {
+        let cuerpo: unknown = null;
+        try {
+          cuerpo = JSON.parse(await e.error.text());
+        } catch {
+          /* no era JSON */
+        }
+        throw new HttpErrorResponse({ error: cuerpo, status: e.status, statusText: e.statusText, url: e.url ?? undefined });
+      }
+      throw e;
+    }
+  }
+}
+
+/** Archivo descargado del backend y el nombre que propone (Content-Disposition). */
+export interface Descarga {
+  archivo: Blob;
+  nombre: string | null;
+}
+
+/** Guarda un archivo en el equipo del usuario (descarga del navegador) con el nombre indicado. */
+export function guardarArchivo(blob: Blob, nombre: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = nombre;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/**
+ * Nombre de archivo de un encabezado Content-Disposition.
+ * Prefiere filename* (RFC 5987, admite tildes y ñ) y si no hay, usa filename.
+ */
+export function nombreDeContentDisposition(cabecera: string | null): string | null {
+  if (!cabecera) return null;
+  const extendido = /filename\*\s*=\s*([^']*)'[^']*'([^;]+)/i.exec(cabecera);
+  if (extendido) {
+    try {
+      return decodeURIComponent(extendido[2].trim().replace(/^"|"$/g, ''));
+    } catch {
+      /* codificación no válida: se intenta con filename */
+    }
+  }
+  const simple = /filename\s*=\s*("((?:\\.|[^"\\])*)"|[^;]+)/i.exec(cabecera);
+  if (!simple) return null;
+  const nombre = (simple[2] ?? simple[1]).replace(/\\(.)/g, '$1').trim();
+  return nombre || null;
 }
 
 /** Convierte cualquier error HTTP en {titulo, mensaje} para mostrarlo al usuario. */

@@ -28,9 +28,6 @@ public class Trabajador {
     @Column(name = "regimen_laboral", nullable = false, length = 30)
     private String regimenLaboral;
 
-    @Column(name = "dias_vacaciones", nullable = false)
-    private int diasVacaciones;
-
     @Column(nullable = false)
     private boolean activo;
 
@@ -44,7 +41,6 @@ public class Trabajador {
     public String getCargo() { return cargo; }
     public String getEstablecimiento() { return establecimiento; }
     public String getRegimenLaboral() { return regimenLaboral; }
-    public int getDiasVacaciones() { return diasVacaciones; }
     public boolean isActivo() { return activo; }
 
     /** "QUISPE HUAMÁN, María Elena" */

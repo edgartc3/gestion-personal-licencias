@@ -1,6 +1,7 @@
 package pe.redsaludhuamanga.gestionpersonal.domain;
 
 import jakarta.persistence.*;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
@@ -61,16 +62,40 @@ public class Registro {
         this.modificadoEn = LocalDateTime.now();
     }
 
-    /** Días calendario, contando ambos extremos. */
+    /**
+     * Días del registro, contando ambos extremos: calendario para vacaciones
+     * y solo de lunes a viernes para los demás tipos.
+     */
     public int getDias() {
-        return (int) ChronoUnit.DAYS.between(fechaDesde, fechaHasta) + 1;
+        return diasDentroDe(fechaDesde, fechaHasta);
     }
 
-    /** Días de este registro que caen dentro de [desde, hasta]. */
+    /** Días que cuenta este registro dentro de [desde, hasta] (ver {@link #cuenta(LocalDate)}). */
     public int diasDentroDe(LocalDate desde, LocalDate hasta) {
         LocalDate ini = fechaDesde.isAfter(desde) ? fechaDesde : desde;
         LocalDate fin = fechaHasta.isBefore(hasta) ? fechaHasta : hasta;
-        return fin.isBefore(ini) ? 0 : (int) ChronoUnit.DAYS.between(ini, fin) + 1;
+        return contar(tipo, ini, fin);
+    }
+
+    /** Si el registro ocupa ese día: siempre en vacaciones; de lunes a viernes en los demás tipos. */
+    public boolean cuenta(LocalDate dia) {
+        return !dia.isBefore(fechaDesde) && !dia.isAfter(fechaHasta) && cuentaDia(tipo, dia);
+    }
+
+    public static boolean cuentaDia(TipoRegistro tipo, LocalDate dia) {
+        return tipo.esVacaciones() || !esFinDeSemana(dia);
+    }
+
+    public static boolean esFinDeSemana(LocalDate dia) {
+        DayOfWeek d = dia.getDayOfWeek();
+        return d == DayOfWeek.SATURDAY || d == DayOfWeek.SUNDAY;
+    }
+
+    /** Días que cuenta un registro del tipo dado entre dos fechas (ambas incluidas). */
+    public static int contar(TipoRegistro tipo, LocalDate desde, LocalDate hasta) {
+        if (hasta.isBefore(desde)) return 0;
+        if (tipo.esVacaciones()) return (int) ChronoUnit.DAYS.between(desde, hasta) + 1;
+        return (int) desde.datesUntil(hasta.plusDays(1)).filter(d -> !esFinDeSemana(d)).count();
     }
 
     public Integer getId() { return id; }

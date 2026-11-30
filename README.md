@@ -25,6 +25,10 @@ sqlcmd -S localhost -E -C -f 65001 -i database/01_esquema.sql
 sqlcmd -S localhost -E -C -f 65001 -i database/02_datos_iniciales.sql
 ```
 
+```bash
+sqlcmd -S localhost -E -C -f 65001 -i database/03_vacaciones_ganadas.sql
+```
+
 Crea la base `GestionPersonal` con las tablas `usuario`, `trabajador`, `tipo_registro` y `registro`,
 y carga los 10 tipos de registro, 8 trabajadores de ejemplo y los registros 2026 de María Elena Quispe.
 
@@ -60,13 +64,16 @@ Abre http://localhost:4200. Las llamadas a `/api` se redirigen al backend median
 - **Inicio de sesión** contra la tabla `usuario`, con mensaje de error si los datos son incorrectos.
 - **Búsqueda de personal** por DNI o por apellidos y nombres.
 - **Detalle del trabajador:**
-  - 10 paneles de resumen (días del mes y del año; vacaciones usadas y pendientes de 30 por año).
+  - 10 paneles de resumen (días del mes y del año; vacaciones usadas en el mes y en el año, y días pendientes por año según `vacacion_ganada`).
     Clic en un panel → lista de registros del año de ese tipo.
   - Calendario mensual (Hoy, ‹ ›):
     - clic en el espacio en blanco de un día → **Crear nuevo registro** con esa fecha;
     - clic en una barra → **detalle del registro** con los íconos **editar** (tipo y días) y **eliminar** (con confirmación).
+- **Días que se cuentan:** las vacaciones cuentan días calendario (incluyen sábados y domingos);
+  los demás tipos cuentan solo de lunes a viernes, pueden abarcar un fin de semana sin contarlo
+  y no pueden empezar ni terminar en sábado o domingo.
 - **Validaciones del backend:** fechas en orden, sin cruce con otros registros del trabajador y
-  vacaciones dentro de los días pendientes del periodo.
+  vacaciones dentro de los días pendientes (suma de `vacacion_ganada` activas).
 - Pie de página con el copyright de edtucno.
 
 ## API

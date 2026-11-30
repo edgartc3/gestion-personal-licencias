@@ -55,17 +55,39 @@ export interface Resumen {
   anio: number;
   mes: number;
   tipos: ResumenTipo[];
-  vacaciones: { asignados: number; usadosAnio: number; pendientes: number; usadosMes: number };
+  vacaciones: { usadosAnio: number; pendientes: VacacionPendiente[]; usadosMes: number };
+}
+
+/** Días de vacaciones pendientes de un año (vacaciones ganadas activas). */
+export interface VacacionPendiente {
+  anio: number;
+  dias: number;
+  /** yyyy-MM-dd */
+  fechaRegistro: string;
+}
+
+/** Saldo de vacaciones: suma de los días pendientes menos los días utilizados en el año. */
+export function totalPendientes(p: VacacionPendiente[] | null | undefined, usados = 0): number {
+  const suma = (p ?? []).reduce((s, v) => s + v.dias, 0);
+  return Math.max(0, suma - usados);
+}
+
+/**
+ * Reparte los días utilizados entre los años pendientes, empezando por el más antiguo.
+ * Devuelve el uso prorrateado de cada año, en el mismo orden de la lista recibida.
+ */
+export function prorratearUso(p: VacacionPendiente[], usados: number): number[] {
+  const uso = new Array<number>(p.length).fill(0);
+  let resto = usados;
+  const antiguoPrimero = p.map((v, i) => ({ v, i })).sort((a, b) => a.v.anio - b.v.anio);
+  for (const { v, i } of antiguoPrimero) {
+    uso[i] = Math.min(v.dias, resto);
+    resto -= uso[i];
+  }
+  return uso;
 }
 
 /** Error que el backend devuelve como {titulo, mensaje}. */
-/** Saldo de vacaciones de un periodo (año calendario). */
-export interface PeriodoVacaciones {
-  anio: number;
-  asignados: number;
-  usados: number;
-  pendientes: number;
-}
 
 export interface ErrorApi {
   titulo: string;

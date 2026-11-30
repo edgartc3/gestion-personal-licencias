@@ -23,7 +23,9 @@ public class WebConfig implements WebMvcConfigurer {
         registry.addMapping("/api/**")
                 .allowedOrigins(origen)
                 .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
-                .allowedHeaders("*");
+                .allowedHeaders("*")
+                // Permite al frontend leer el nombre del archivo del reporte PDF
+                .exposedHeaders("Content-Disposition");
     }
 
     @Override

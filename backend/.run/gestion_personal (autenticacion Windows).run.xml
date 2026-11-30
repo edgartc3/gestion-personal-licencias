@@ -1,0 +1,10 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="gestion_personal (autenticacion Windows)" type="SpringBootApplicationConfigurationType" factoryName="Spring Boot">
+    <module name="gestion-personal" />
+    <option name="SPRING_BOOT_MAIN_CLASS" value="pe.redsaludhuamanga.gestionpersonal.GestionPersonalApplication" />
+    <option name="VM_PARAMETERS" value="-Djava.library.path=$PROJECT_DIR$/target/native -Djdk.net.unixdomain.tmpdir=$PROJECT_DIR$/target/tmp" />
+    <method v="2">
+      <option name="Make" enabled="true" />
+    </method>
+  </configuration>
+</component>

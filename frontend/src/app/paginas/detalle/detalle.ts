@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, input, signal } from '@angular/cor
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ApiService, aErrorApi } from '../../core/api';
 import { MESES, desdeIso, iso, nombreMes } from '../../core/fechas';
-import { CODIGO_VACACIONES, ErrorApi, Registro, Resumen, ResumenTipo, TipoRegistro, Trabajador } from '../../core/modelos';
+import { CODIGO_VACACIONES, ErrorApi, Registro, Resumen, ResumenTipo, TipoRegistro, Trabajador, totalPendientes } from '../../core/modelos';
 import { Encabezado } from '../../compartido/encabezado';
 import { Icono } from '../../compartido/iconos';
 import { Pie } from '../../compartido/pie';
@@ -11,6 +11,7 @@ import { ModalFormulario } from './modales/modal-formulario';
 import { ModalLista } from './modales/modal-lista';
 import { ModalPendientes } from './modales/modal-pendientes';
 import { ModalRegistro } from './modales/modal-registro';
+import { ModalReporte } from './modales/modal-reporte';
 
 interface Celda {
   fecha: string;
@@ -27,13 +28,14 @@ type Ventana =
   | { tipo: 'pendientes' }
   | { tipo: 'registro'; registro: Registro }
   | { tipo: 'formulario'; registro: Registro | null; fecha: string | null }
-  | { tipo: 'eliminar'; registro: Registro };
+  | { tipo: 'eliminar'; registro: Registro }
+  | { tipo: 'reporte' };
 
 const DIAS_SEMANA = ['LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB', 'DOM'];
 
 @Component({
   selector: 'app-detalle',
-  imports: [RouterLink, Encabezado, Pie, Icono, ModalLista, ModalPendientes, ModalRegistro, ModalFormulario, ModalEliminar],
+  imports: [RouterLink, Encabezado, Pie, Icono, ModalLista, ModalPendientes, ModalRegistro, ModalFormulario, ModalEliminar, ModalReporte],
   templateUrl: './detalle.html',
   styleUrl: './detalle.scss',
 })
@@ -64,6 +66,10 @@ export class Detalle {
   /** El panel de vacaciones va aparte (ocupa dos filas); el resto, en la cuadrícula. */
   protected readonly panelVacaciones = computed(() => this.paneles().find((p) => this.esVacaciones(p)));
   protected readonly panelesLicencias = computed(() => this.paneles().filter((p) => !this.esVacaciones(p)));
+  protected readonly vacacionesPendientes = computed(() => this.resumen()?.vacaciones?.pendientes ?? []);
+  protected readonly usadosAnio = computed(() => this.resumen()?.vacaciones?.usadosAnio ?? 0);
+  /** Días pendientes = suma de los pendientes − días utilizados en el año. */
+  protected readonly totalPendientes = computed(() => totalPendientes(this.vacacionesPendientes(), this.usadosAnio()));
 
   /** Semanas (lunes a domingo) que cubren el mes visible. */
   protected readonly semanas = computed<Celda[][]>(() => {
@@ -88,7 +94,9 @@ export class Detalle {
           delMes: d.getMonth() === mes,
           finDeSemana: d.getDay() === 0 || d.getDay() === 6,
           hoy: f === hoyIso,
-          eventos: regs.filter((r) => r.fechaDesde <= f && r.fechaHasta >= f),
+          // Salvo vacaciones, los registros no ocupan sábados ni domingos
+          eventos: regs.filter((r) => r.fechaDesde <= f && r.fechaHasta >= f
+            && (r.tipo.codigo === CODIGO_VACACIONES || !(d.getDay() === 0 || d.getDay() === 6))),
         });
         d.setDate(d.getDate() + 1);
       }
@@ -176,9 +184,10 @@ export class Detalle {
   }
 
   // ---------- Calendario ----------
-  /** Clic en el espacio en blanco de un día → nuevo registro en esa fecha. */
+  /** Clic en el espacio en blanco de un día libre → nuevo registro en esa fecha. */
   protected clicDia(c: Celda): void {
-    if (!c.delMes) return;
+    // Un día que ya tiene un registro queda bloqueado: no se puede crear otro encima
+    if (!c.delMes || c.eventos.length) return;
     this.ventana.set({ tipo: 'formulario', registro: null, fecha: c.fecha });
   }
 
@@ -189,6 +198,10 @@ export class Detalle {
   }
 
   // ---------- Ventanas ----------
+  protected abrirReporte(): void {
+    this.ventana.set({ tipo: 'reporte' });
+  }
+
   protected cerrarVentana(): void {
     this.ventana.set(null);
   }

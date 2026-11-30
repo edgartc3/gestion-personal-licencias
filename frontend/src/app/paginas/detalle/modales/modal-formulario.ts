@@ -1,8 +1,8 @@
 import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiService, aErrorApi } from '../../../core/api';
-import { diasEntre } from '../../../core/fechas';
-import { ErrorApi, Registro, RegistroRequest, TipoRegistro, Trabajador } from '../../../core/modelos';
+import { desdeIso, diasEntre, diasHabilesEntre, dmy, esFinDeSemana } from '../../../core/fechas';
+import { CODIGO_VACACIONES, ErrorApi, Registro, RegistroRequest, TipoRegistro, Trabajador } from '../../../core/modelos';
 import { Icono } from '../../../compartido/iconos';
 import { ModalBase } from './modal-base';
 
@@ -42,7 +42,7 @@ import { ModalBase } from './modal-base';
               <input id="hasta" name="hasta" type="date" class="control" [min]="desde()" [ngModel]="hasta()" (ngModelChange)="hasta.set($event)" required />
             </div>
           </div>
-          <p class="total">Total: {{ dias() }} {{ dias() === 1 ? 'día' : 'días' }} calendario</p>
+          <p class="total">Total: {{ dias() }} {{ dias() === 1 ? 'día' : 'días' }} {{ tipoId == null || esVacaciones() ? 'calendario' : 'de lunes a viernes' }}</p>
 
           <div class="campo">
             <label for="doc">Documento de sustento <span class="opcional">(opcional)</span></label>
@@ -95,7 +95,16 @@ export class ModalFormulario implements OnInit {
   protected documento = '';
   protected readonly desde = signal('');
   protected readonly hasta = signal('');
-  protected readonly dias = computed(() => diasEntre(this.desde(), this.hasta()));
+  /** Vacaciones cuentan días calendario; los demás tipos, solo de lunes a viernes. */
+  protected esVacaciones(): boolean {
+    return this.tipos().find((t) => t.id === this.tipoId)?.codigo === CODIGO_VACACIONES;
+  }
+
+  protected dias(): number {
+    return this.tipoId == null || this.esVacaciones()
+      ? diasEntre(this.desde(), this.hasta())
+      : diasHabilesEntre(this.desde(), this.hasta());
+  }
   protected readonly guardando = signal(false);
   protected readonly error = signal<ErrorApi | null>(null);
   protected readonly titulo = computed(() => (this.registro() ? 'Editar registro' : 'Crear nuevo registro'));
@@ -124,6 +133,21 @@ export class ModalFormulario implements OnInit {
     if (this.tipoId == null) return this.error.set({ titulo: 'Datos incompletos', mensaje: 'Seleccione el tipo de registro.' });
     if (!this.desde() || !this.hasta()) return this.error.set({ titulo: 'Datos incompletos', mensaje: 'Ingrese las fechas desde y hasta.' });
     if (this.hasta() < this.desde()) return this.error.set({ titulo: 'Fechas no válidas', mensaje: 'La fecha hasta no puede ser anterior a la fecha desde.' });
+
+    // Salvo vacaciones, solo cuentan los días de lunes a viernes: no se empieza ni termina en fin de semana.
+    const tipo = this.tipos().find((t) => t.id === this.tipoId);
+    if (tipo && tipo.codigo !== CODIGO_VACACIONES) {
+      for (const [campo, f] of [['desde', this.desde()], ['hasta', this.hasta()]]) {
+        if (esFinDeSemana(f)) {
+          return this.error.set({
+            titulo: 'Día no permitido',
+            mensaje: `El tipo «${tipo.nombre}» se registra solo de lunes a viernes (los sábados y domingos no se cuentan). `
+              + `La fecha ${campo} ${dmy(f)} es ${desdeIso(f).getDay() === 6 ? 'sábado' : 'domingo'}; elija un día de lunes a viernes. `
+              + 'Solo las vacaciones pueden incluir fines de semana.',
+          });
+        }
+      }
+    }
 
     const req: RegistroRequest = {
       tipoId: this.tipoId,

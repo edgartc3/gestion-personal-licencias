@@ -1,0 +1,62 @@
+[
+  {
+    "id": 13,
+    "trabajadorId": 1,
+    "tipo": {
+      "id": 9,
+      "codigo": "COMPENSACION",
+      "nombre": "Compensación de horas extras",
+      "nombreCorto": "Compensación HE",
+      "color": "#6B7A2A"
+    },
+    "fechaDesde": "2026-11-27",
+    "fechaHasta": "2026-11-27",
+    "dias": 1,
+    "documento": "Papeleta N° 1342"
+  },
+  {
+    "id": 12,
+    "trabajadorId": 1,
+    "tipo": {
+      "id": 8,
+      "codigo": "MISION_OFICIAL",
+      "nombre": "Viaje por misión oficial",
+      "nombreCorto": "Misión oficial",
+      "color": "#3A97AB"
+    },
+    "fechaDesde": "2026-11-24",
+    "fechaHasta": "2026-11-25",
+    "dias": 2,
+    "documento": "Planilla de viáticos N° 0391"
+  },
+  {
+    "id": 10,
+    "trabajadorId": 1,
+    "tipo": {
+      "id": 7,
+      "codigo": "CAPACITACION",
+      "nombre": "Licencia por capacitación",
+      "nombreCorto": "Capacitación",
+      "color": "#2E8B57"
+    },
+    "fechaDesde": "2026-11-18",
+    "fechaHasta": "2026-11-19",
+    "dias": 2,
+    "documento": "Memo N° 112-2026 – DIRESA"
+  },
+  {
+    "id": 1,
+    "trabajadorId": 1,
+    "tipo": {
+      "id": 1,
+      "codigo": "ENFERMEDAD",
+      "nombre": "Licencia por enfermedad",
+      "nombreCorto": "Lic. por enfermedad",
+      "color": "#D64545"
+    },
+    "fechaDesde": "2026-11-12",
+    "fechaHasta": "2026-11-13",
+    "dias": 2,
+    "documento": "CITT N° 0834-2026"
+  }
+]

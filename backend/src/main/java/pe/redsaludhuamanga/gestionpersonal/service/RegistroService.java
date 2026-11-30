@@ -10,10 +10,11 @@ import pe.redsaludhuamanga.gestionpersonal.repository.RegistroRepository;
 import pe.redsaludhuamanga.gestionpersonal.repository.TipoRegistroRepository;
 import pe.redsaludhuamanga.gestionpersonal.web.dto.Dtos.RegistroDto;
 import pe.redsaludhuamanga.gestionpersonal.web.dto.Dtos.RegistroRequest;
+import pe.redsaludhuamanga.gestionpersonal.web.dto.Dtos.VacacionPendienteDto;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
-import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -81,11 +82,23 @@ public class RegistroService {
         return tipos.findById(id).orElseThrow(() -> NegocioException.noEncontrado("El tipo de registro"));
     }
 
+    private static void validarDiaHabil(TipoRegistro tipo, String campo, LocalDate d) {
+        if (!Registro.esFinDeSemana(d)) return;
+        throw new NegocioException(HttpStatus.UNPROCESSABLE_CONTENT, "Día no permitido",
+                "El tipo «" + tipo.getNombre() + "» se registra solo de lunes a viernes"
+                + " (los sábados y domingos no se cuentan). La fecha " + campo + " " + DMY.format(d) + " es "
+                + (d.getDayOfWeek() == DayOfWeek.SATURDAY ? "sábado" : "domingo")
+                + "; elija un día de lunes a viernes. Solo las vacaciones pueden incluir fines de semana.");
+    }
+
     private static String limpiar(String s) {
         return s == null || s.isBlank() ? null : s.trim();
     }
 
-    /** Reglas: fechas en orden, sin cruce con otros registros y vacaciones dentro de lo disponible. */
+    /**
+     * Reglas: fechas en orden; salvo vacaciones, solo se cuentan los días de lunes a viernes;
+     * sin cruce con otros registros y vacaciones dentro de lo disponible.
+     */
     private void validar(Trabajador t, TipoRegistro tipo, RegistroRequest req, Integer idExcluido) {
         LocalDate desde = req.fechaDesde();
         LocalDate hasta = req.fechaHasta();
@@ -94,8 +107,19 @@ public class RegistroService {
                     "La fecha hasta no puede ser anterior a la fecha desde.");
         }
 
+        // Vacaciones cuentan todos los días; los demás tipos solo de lunes a viernes
+        // (pueden abarcar un fin de semana, pero no empezar ni terminar en sábado o domingo).
+        if (!tipo.esVacaciones()) {
+            validarDiaHabil(tipo, "desde", desde);
+            validarDiaHabil(tipo, "hasta", hasta);
+        }
+
+        // Hay cruce solo si ambos registros ocupan el mismo día
+        // (p. ej. una licencia de lunes a viernes no ocupa el sábado ni el domingo de en medio).
         registros.enRango(t.getId(), desde, hasta).stream()
                 .filter(r -> !Objects.equals(r.getId(), idExcluido))
+                .filter(r -> desde.datesUntil(hasta.plusDays(1))
+                        .anyMatch(d -> Registro.cuentaDia(tipo, d) && r.cuenta(d)))
                 .findFirst()
                 .ifPresent(r -> {
                     throw new NegocioException(HttpStatus.CONFLICT, "Fechas ocupadas",
@@ -107,23 +131,22 @@ public class RegistroService {
         if (!tipo.esVacaciones()) {
             return;
         }
-        for (int anio = desde.getYear(); anio <= hasta.getYear(); anio++) {
-            LocalDate ini = LocalDate.of(anio, 1, 1);
-            LocalDate fin = LocalDate.of(anio, 12, 31);
-            int usados = registros.enRango(t.getId(), ini, fin).stream()
-                    .filter(r -> r.getTipo().esVacaciones() && !Objects.equals(r.getId(), idExcluido))
-                    .mapToInt(r -> r.diasDentroDe(ini, fin))
-                    .sum();
-            int pendientes = Math.max(0, t.getDiasVacaciones() - usados);
-            LocalDate a = desde.isAfter(ini) ? desde : ini;
-            LocalDate b = hasta.isBefore(fin) ? hasta : fin;
-            int solicitados = (int) ChronoUnit.DAYS.between(a, b) + 1;
-            if (solicitados > pendientes) {
-                throw new NegocioException(HttpStatus.UNPROCESSABLE_CONTENT, "Vacaciones no disponibles",
-                        "El trabajador solo tiene " + pendientes + " días de vacaciones pendientes en el periodo "
-                        + anio + " y está solicitando " + solicitados
-                        + ". Ajuste las fechas o elija otro tipo de registro.");
-            }
+        // Días pendientes = suma de las vacaciones ganadas activas (tabla vacacion_ganada)
+        //                  − vacaciones ya utilizadas en el año (sin contar el registro que se edita)
+        LocalDate iniAnio = LocalDate.of(desde.getYear(), 1, 1);
+        LocalDate finAnio = LocalDate.of(hasta.getYear(), 12, 31);
+        int usados = registros.enRango(t.getId(), iniAnio, finAnio).stream()
+                .filter(r -> r.getTipo().esVacaciones() && !Objects.equals(r.getId(), idExcluido))
+                .mapToInt(r -> r.diasDentroDe(iniAnio, finAnio))
+                .sum();
+        int ganados = trabajadores.pendientes(t.getId()).stream().mapToInt(VacacionPendienteDto::dias).sum();
+        int pendientes = Math.max(0, ganados - usados);
+        int solicitados = Registro.contar(tipo, desde, hasta);
+        if (solicitados > pendientes) {
+            throw new NegocioException(HttpStatus.UNPROCESSABLE_CONTENT, "Vacaciones no disponibles",
+                    "El trabajador solo tiene " + pendientes + " días de vacaciones pendientes"
+                    + " y está solicitando " + solicitados
+                    + ". Ajuste las fechas o elija otro tipo de registro.");
         }
     }
 }

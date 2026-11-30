@@ -35,9 +35,17 @@ CREATE TABLE dbo.trabajador (
     cargo              NVARCHAR(120) NOT NULL,
     establecimiento    NVARCHAR(120) NOT NULL,
     regimen_laboral    NVARCHAR(30)  NOT NULL,           -- p. ej. D.L. 276
-    dias_vacaciones    INT           NOT NULL CONSTRAINT df_trabajador_vac DEFAULT (30),
     activo             BIT           NOT NULL CONSTRAINT df_trabajador_activo DEFAULT (1)
 );
+GO
+
+/* Bases creadas antes: los días de vacaciones ahora salen de dbo.vacacion_ganada */
+IF COL_LENGTH(N'dbo.trabajador', N'dias_vacaciones') IS NOT NULL
+BEGIN
+    IF OBJECT_ID(N'dbo.df_trabajador_vac', N'D') IS NOT NULL
+        ALTER TABLE dbo.trabajador DROP CONSTRAINT df_trabajador_vac;
+    ALTER TABLE dbo.trabajador DROP COLUMN dias_vacaciones;
+END
 GO
 
 /* ---------- Tipos de registro (licencias, vacaciones, faltas…) ---------- */
@@ -70,4 +78,28 @@ GO
 
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_registro_trabajador_fechas')
     CREATE INDEX ix_registro_trabajador_fechas ON dbo.registro (trabajador_id, fecha_desde, fecha_hasta);
+GO
+
+/* ---------- Vacaciones ganadas (días de vacaciones generados por periodo) ----------
+   estado: 0 = inactivo, 1 = activo, 2 = usado */
+IF OBJECT_ID(N'dbo.vacacion_ganada', N'U') IS NULL
+CREATE TABLE dbo.vacacion_ganada (
+    id              INT IDENTITY(1,1) CONSTRAINT pk_vacacion_ganada PRIMARY KEY,
+    trabajador_id   INT           NOT NULL CONSTRAINT fk_vacacion_ganada_trabajador REFERENCES dbo.trabajador(id),
+    anio            SMALLINT      NOT NULL,           -- año al que corresponden los días de vacaciones
+    dias            INT           NOT NULL,
+    estado          TINYINT       NOT NULL CONSTRAINT df_vacacion_ganada_estado DEFAULT (1),
+    periodo_desde   DATE          NOT NULL,           -- inicio del año de servicio que genera el derecho
+    periodo_hasta   DATE          NOT NULL,           -- fin del año de servicio
+    documento       NVARCHAR(150) NULL,               -- resolución o documento que lo sustenta
+    observacion     NVARCHAR(300) NULL,
+    creado_por      INT           NULL CONSTRAINT fk_vacacion_ganada_usuario REFERENCES dbo.usuario(id),
+    creado_en       DATETIME2(0)  NOT NULL CONSTRAINT df_vacacion_ganada_creado DEFAULT (SYSDATETIME()),
+    modificado_en   DATETIME2(0)  NULL,
+    CONSTRAINT ck_vacacion_ganada_anio    CHECK (anio BETWEEN 1990 AND 2100),
+    CONSTRAINT ck_vacacion_ganada_dias    CHECK (dias > 0),
+    CONSTRAINT ck_vacacion_ganada_estado  CHECK (estado IN (0, 1, 2)),
+    CONSTRAINT ck_vacacion_ganada_periodo CHECK (periodo_hasta >= periodo_desde),
+    CONSTRAINT uq_vacacion_ganada_anio UNIQUE (trabajador_id, anio)
+);
 GO

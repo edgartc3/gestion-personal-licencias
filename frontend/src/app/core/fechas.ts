@@ -28,6 +28,23 @@ export function diasEntre(desde: string, hasta: string): number {
   return n > 0 ? n : 0;
 }
 
+/** Si la fecha ISO cae en sábado o domingo. */
+export function esFinDeSemana(s: string): boolean {
+  const d = desdeIso(s).getDay();
+  return d === 0 || d === 6;
+}
+
+/** Días de lunes a viernes entre dos fechas ISO, contando ambos extremos (0 si no son válidas). */
+export function diasHabilesEntre(desde: string, hasta: string): number {
+  if (!desde || !hasta) return 0;
+  const fin = desdeIso(hasta);
+  let n = 0;
+  for (const d = desdeIso(desde); d <= fin; d.setDate(d.getDate() + 1)) {
+    if (d.getDay() !== 0 && d.getDay() !== 6) n++;
+  }
+  return n;
+}
+
 export function nombreMes(mes0: number): string {
   const m = MESES[mes0];
   return m.charAt(0).toUpperCase() + m.slice(1);

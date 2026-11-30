@@ -20,4 +20,12 @@ public interface RegistroRepository extends JpaRepository<Registro, Integer> {
     List<Registro> enRango(@Param("trabajadorId") Integer trabajadorId,
                            @Param("desde") LocalDate desde,
                            @Param("hasta") LocalDate hasta);
+
+    /** Registros de todos los trabajadores que se cruzan con el rango [desde, hasta] (Kardex general). */
+    @Query("""
+            select r from Registro r join fetch r.trabajador
+            where r.fechaDesde <= :hasta and r.fechaHasta >= :desde
+            order by r.fechaDesde
+            """)
+    List<Registro> todosEnRango(@Param("desde") LocalDate desde, @Param("hasta") LocalDate hasta);
 }

@@ -5,6 +5,7 @@ import { ErrorApi, Trabajador } from '../../core/modelos';
 import { Encabezado } from '../../compartido/encabezado';
 import { Icono } from '../../compartido/iconos';
 import { Pie } from '../../compartido/pie';
+import { ReporteGeneral } from './reporte-general';
 
 /** Espera tras la última tecla antes de consultar al backend. */
 const ESPERA_MS = 300;
@@ -12,7 +13,7 @@ const MINIMO = 2;
 
 @Component({
   selector: 'app-busqueda',
-  imports: [RouterLink, Encabezado, Pie, Icono],
+  imports: [RouterLink, Encabezado, Pie, Icono, ReporteGeneral],
   templateUrl: './busqueda.html',
   styleUrl: './busqueda.scss',
 })

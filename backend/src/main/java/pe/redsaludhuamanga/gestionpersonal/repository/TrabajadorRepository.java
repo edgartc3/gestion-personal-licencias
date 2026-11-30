@@ -18,4 +18,7 @@ public interface TrabajadorRepository extends JpaRepository<Trabajador, Integer>
             order by t.apellidos, t.nombres
             """)
     List<Trabajador> buscar(@Param("q") String q);
+
+    /** Trabajadores activos en orden alfabético (Kardex general). */
+    List<Trabajador> findByActivoTrueOrderByApellidosAscNombresAsc();
 }

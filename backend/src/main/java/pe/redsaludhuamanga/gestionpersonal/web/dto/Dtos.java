@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Size;
 import pe.redsaludhuamanga.gestionpersonal.domain.Registro;
 import pe.redsaludhuamanga.gestionpersonal.domain.TipoRegistro;
 import pe.redsaludhuamanga.gestionpersonal.domain.Trabajador;
+import pe.redsaludhuamanga.gestionpersonal.domain.VacacionGanada;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -64,11 +65,14 @@ public final class Dtos {
     public record ResumenTipoDto(TipoRegistroDto tipo, int diasMes, int diasAnio) {
     }
 
-    /** Saldo de vacaciones de un periodo (año calendario). */
-    public record PeriodoVacacionesDto(int anio, int asignados, int usados, int pendientes) {
+    /** Días de vacaciones pendientes de un año (tabla vacacion_ganada, estado activo). */
+    public record VacacionPendienteDto(int anio, int dias, LocalDate fechaRegistro) {
+        public static VacacionPendienteDto de(VacacionGanada v) {
+            return new VacacionPendienteDto(v.getAnio(), v.getDias(), v.getCreadoEn().toLocalDate());
+        }
     }
 
-    public record VacacionesDto(int asignados, int usadosAnio, int pendientes, int usadosMes) {
+    public record VacacionesDto(int usadosAnio, List<VacacionPendienteDto> pendientes, int usadosMes) {
     }
 
     public record ResumenDto(int anio, int mes, List<ResumenTipoDto> tipos, VacacionesDto vacaciones) {
