@@ -58,6 +58,15 @@ export class Detalle {
   protected readonly anio = signal(this.hoy.getFullYear());
   protected readonly mes = signal(this.hoy.getMonth()); // 0-11
 
+  protected readonly meses = MESES.map((_, i) => nombreMes(i));
+  /** Del año siguiente a 10 años atrás; se amplía si con las flechas se sale de ese rango. */
+  protected readonly anios = computed(() => {
+    const actual = this.hoy.getFullYear();
+    const max = Math.max(actual + 1, this.anio());
+    const min = Math.min(actual - 10, this.anio());
+    return Array.from({ length: max - min + 1 }, (_, i) => max - i);
+  });
+
   protected readonly tituloMes = computed(() => `${nombreMes(this.mes())} ${this.anio()}`);
   protected readonly mesMinuscula = computed(() => MESES[this.mes()]);
 
@@ -166,6 +175,15 @@ export class Detalle {
   protected irAHoy(): void {
     this.anio.set(this.hoy.getFullYear());
     this.mes.set(this.hoy.getMonth());
+  }
+
+  /** Listas de mes y año: van directo al mes elegido. */
+  protected irAMes(ev: Event): void {
+    this.mes.set(Number((ev.target as HTMLSelectElement).value));
+  }
+
+  protected irAAnio(ev: Event): void {
+    this.anio.set(Number((ev.target as HTMLSelectElement).value));
   }
 
   // ---------- Paneles ----------

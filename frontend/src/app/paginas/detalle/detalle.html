@@ -78,7 +78,19 @@
           <button type="button" class="btn-hoy" (click)="irAHoy()">Hoy</button>
           <button type="button" class="flecha" (click)="moverMes(-1)" aria-label="Mes anterior">‹</button>
           <button type="button" class="flecha" (click)="moverMes(1)" aria-label="Mes siguiente">›</button>
-          <h2>{{ tituloMes() }}</h2>
+          <h2 class="sr-only" aria-live="polite">{{ tituloMes() }}</h2>
+          <div class="ir-a">
+            <select class="control" aria-label="Ir al mes" (change)="irAMes($event)">
+              @for (m of meses; track $index) {
+                <option [value]="$index" [selected]="$index === mes()">{{ m }}</option>
+              }
+            </select>
+            <select class="control" aria-label="Ir al año" (change)="irAAnio($event)">
+              @for (a of anios(); track a) {
+                <option [value]="a" [selected]="a === anio()">{{ a }}</option>
+              }
+            </select>
+          </div>
           <span class="ayuda">Haga clic en un día libre para crear un nuevo registro</span>
         </div>
 
