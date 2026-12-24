@@ -67,20 +67,33 @@
 /* ---------- Calendario ---------- */
 .calendario { overflow: hidden; }
 .barra { display: flex; align-items: center; gap: 12px; padding: 14px 20px;
+  h2 { font-size: 20px; font-weight: 700; margin-left: 4px; }
   .ayuda { margin-left: auto; font-size: 12px; color: var(--text-muted); } }
 .btn-hoy { height: 32px; padding: 0 14px; border: 1px solid var(--border); border-radius: 8px; background: #fff; font-weight: 500;
   &:hover { background: var(--surface-page); } }
 .flecha { border: 0; background: none; font-size: 22px; line-height: 1; color: var(--text-muted); width: 24px; height: 28px;
   border-radius: 6px; &:hover { background: var(--surface-page); } }
 
-/* Listas para ir directo a un mes y año */
-.ir-a { display: flex; gap: 8px;
-  .control { width: auto; height: 36px; padding-left: 12px; padding-right: 34px; background-position: right 10px center;
-    font-size: 16px; font-weight: 700; cursor: pointer; } }
+/* Título del mes y panel para ir a un mes de un año específico */
+.ir-mes { position: relative; }
+.titulo-mes { padding: 2px 8px; border: 0; border-radius: 8px; background: none; font-weight: 700;
+  span { color: var(--text-muted); font-size: 16px; }
+  &:hover, &[aria-expanded='true'] { background: var(--primary-50); } }
+.selector { position: absolute; top: calc(100% + 8px); left: 0; z-index: 10; width: 288px; padding: 12px; background: #fff;
+  border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: 0 8px 24px rgba(15, 23, 33, .16); }
+.selector-anio { display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 10px;
+  .control { width: 84px; height: 34px; padding: 0 8px; text-align: center; font-weight: 700; } }
+.selector-meses { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+  button { padding: 9px 0; border: 0; border-radius: 8px; background: none; font-size: 13px;
+    &:hover:not(:disabled) { background: var(--primary-50); }
+    &:disabled { opacity: .4; cursor: default; }
+    &[aria-current] { background: var(--primary-600); color: #fff; font-weight: 600; } } }
 
 .leyenda { display: flex; flex-wrap: wrap; gap: 6px 20px; padding: 0 20px 14px; font-size: 12px; color: var(--text-muted);
   span { display: inline-flex; align-items: center; gap: 6px; }
-  i { width: 10px; height: 10px; border-radius: 3px; } }
+  i { width: 10px; height: 10px; border-radius: 3px; }
+  i.feriado { background: #ffe27a; box-shadow: 0 0 0 1px #c99700; }
+  .nombres { display: none; } }
 
 .grilla { border-top: 1px solid var(--border); }
 .fila { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
@@ -99,7 +112,11 @@
   &.ocupado:hover { background: transparent; }
   &.finde.ocupado:hover { background: #f7f8fa; }
   &.ocupado .evento { cursor: pointer; }
+  /* Feriado: amarillo, color que no usa ningún tipo de registro. Va al final para ganar al fin de semana y al bloqueo */
+  &.feriado, &.feriado.ocupado:hover { background: #fff3bf; box-shadow: inset 0 3px 0 #e0b000; }
+  &.feriado:hover:not(.ocupado), &.feriado:focus-visible { background: #ffe996; }
 }
+.nombre-feriado { color: #6b4e00; font-size: 11px; font-weight: 600; line-height: 14px; }
 .dia { font-size: 12px; font-weight: 600; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border-radius: 50%; }
 .dia.hoy { background: var(--primary-600); color: #fff; }
 
@@ -114,8 +131,12 @@
   .contenido { padding: 20px 16px 32px; }
   .paneles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .panel.vacaciones { grid-row: auto; grid-column: 1 / -1; gap: 12px; }
-  .barra { flex-wrap: wrap; }
+  .barra { position: relative; }
   .barra .ayuda { display: none; }
+  .ir-mes { position: static; }
+  .selector { left: 20px; top: calc(100% - 4px); }
   .celda { min-height: 72px; }
+  .nombre-feriado { display: none; }
+  .leyenda .nombres { display: inline; }
   .evento { font-size: 0; height: 6px; padding: 0; }
 }

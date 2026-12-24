@@ -31,12 +31,14 @@ import { ModalBase } from './modal-base';
         </div>
       } @else {
         <table>
-          <thead><tr><th>N°</th><th>DESDE</th><th>HASTA</th><th>DÍAS</th><th>DOCUMENTO DE SUSTENTO</th></tr></thead>
+          <thead><tr><th>N°</th><th>DESDE</th><th>HASTA</th><th>DÍAS</th>@if (esVacaciones()) {<th>AÑO</th>}<th>DOCUMENTO DE SUSTENTO</th></tr></thead>
           <tbody>
             @for (r of registros(); track r.id; let i = $index) {
               <tr (click)="verRegistro.emit(r)" title="Ver, editar o eliminar este registro">
                 <td>{{ i + 1 }}</td><td>{{ dmy(r.fechaDesde) }}</td><td>{{ dmy(r.fechaHasta) }}</td>
-                <td>{{ r.dias }}</td><td>{{ r.documento || '—' }}</td>
+                <td>{{ r.dias }}</td>
+                @if (esVacaciones()) { <td>{{ r.anioVacaciones ?? '—' }}</td> }
+                <td>{{ r.documento || '—' }}</td>
               </tr>
             }
           </tbody>
@@ -87,10 +89,14 @@ export class ModalLista implements OnInit {
     }
   }
 
+  protected esVacaciones(): boolean {
+    return this.panel().tipo.codigo === CODIGO_VACACIONES;
+  }
+
   protected subtitulo(): string {
     const p = this.panel();
     const base = `${this.trabajador().nombreCompleto} · Periodo ${this.anio()}`;
-    if (p.tipo.codigo === CODIGO_VACACIONES) {
+    if (this.esVacaciones()) {
       return `${base} · ${p.diasAnio} días utilizados · ${this.pendientes()} días no utilizados`;
     }
     return `${base} · ${p.diasAnio} ${p.diasAnio === 1 ? 'día solicitado' : 'días solicitados'}`;

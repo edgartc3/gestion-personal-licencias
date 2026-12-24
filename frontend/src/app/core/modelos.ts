@@ -4,8 +4,47 @@ export interface Sesion {
   token: string;
   username: string;
   nombre: string;
-  area: string;
+  /** Al que pertenece el usuario (null: administrador sin establecimiento). */
+  establecimiento: string | null;
   iniciales: string;
+  rol: Rol;
+  /** Único establecimiento cuyos trabajadores puede ver (null = todos). */
+  soloEstablecimiento: string | null;
+}
+
+/** ADMIN gestiona usuarios y ve todo; NORMAL ve su establecimiento (o todos si es la sede HUAMANGA). */
+export type Rol = 'ADMIN' | 'NORMAL';
+
+export interface Establecimiento {
+  id: number;
+  nombre: string;
+}
+
+export interface Usuario {
+  id: number;
+  username: string;
+  nombre: string;
+  area: string | null;
+  rol: Rol;
+  establecimiento: Establecimiento | null;
+  activo: boolean;
+}
+
+/** Datos propuestos para crear el usuario de un trabajador. */
+export interface SugerenciaUsuario {
+  nombre: string;
+  username: string;
+  establecimientoId: number;
+}
+
+export interface UsuarioRequest {
+  username: string;
+  nombre: string;
+  rol: Rol;
+  establecimientoId: number | null;
+  activo: boolean;
+  /** Obligatoria al crear; al editar, null = no cambia. */
+  password: string | null;
 }
 
 export interface TipoRegistro {
@@ -18,8 +57,11 @@ export interface TipoRegistro {
 
 export interface Trabajador {
   id: number;
+  /** Número de documento (ver tipoDocumento). */
   dni: string;
-  apellidos: string;
+  tipoDocumento: string;
+  apellidoPaterno: string;
+  apellidoMaterno: string | null;
   nombres: string;
   nombreCompleto: string;
   cargo: string;
@@ -36,6 +78,8 @@ export interface Registro {
   fechaHasta: string; // yyyy-MM-dd
   dias: number;
   documento: string | null;
+  /** Año del que se descuentan los días (null si no es de vacaciones). */
+  anioVacaciones: number | null;
 }
 
 export interface RegistroRequest {
@@ -43,6 +87,8 @@ export interface RegistroRequest {
   fechaDesde: string;
   fechaHasta: string;
   documento: string | null;
+  /** Obligatorio en vacaciones; null en los demás tipos. */
+  anioVacaciones: number | null;
 }
 
 export interface ResumenTipo {
@@ -58,33 +104,59 @@ export interface Resumen {
   vacaciones: { usadosAnio: number; pendientes: VacacionPendiente[]; usadosMes: number };
 }
 
-/** Días de vacaciones pendientes de un año (vacaciones ganadas activas). */
+/** Vacaciones ganadas activas de un año y los días ya usados de ellas. */
 export interface VacacionPendiente {
   anio: number;
   dias: number;
+  usados: number;
   /** yyyy-MM-dd */
   fechaRegistro: string;
 }
 
-/** Saldo de vacaciones: suma de los días pendientes menos los días utilizados en el año. */
-export function totalPendientes(p: VacacionPendiente[] | null | undefined, usados = 0): number {
-  const suma = (p ?? []).reduce((s, v) => s + v.dias, 0);
-  return Math.max(0, suma - usados);
+/** Días que quedan de las vacaciones de un año. */
+export function saldoVacacion(v: VacacionPendiente): number {
+  return Math.max(0, v.dias - v.usados);
 }
 
-/**
- * Reparte los días utilizados entre los años pendientes, empezando por el más antiguo.
- * Devuelve el uso prorrateado de cada año, en el mismo orden de la lista recibida.
- */
-export function prorratearUso(p: VacacionPendiente[], usados: number): number[] {
-  const uso = new Array<number>(p.length).fill(0);
-  let resto = usados;
-  const antiguoPrimero = p.map((v, i) => ({ v, i })).sort((a, b) => a.v.anio - b.v.anio);
-  for (const { v, i } of antiguoPrimero) {
-    uso[i] = Math.min(v.dias, resto);
-    resto -= uso[i];
-  }
-  return uso;
+/** Saldo de vacaciones: suma de lo que queda de cada año. */
+export function totalPendientes(p: VacacionPendiente[]): number {
+  return p.reduce((s, v) => s + saldoVacacion(v), 0);
+}
+
+/** Feriado de la plantilla: se repite cada año el mismo día y mes (1-12). */
+export interface FeriadoFijo {
+  id: number;
+  mes: number;
+  dia: number;
+  nombre: string;
+}
+
+export type FeriadoFijoRequest = Omit<FeriadoFijo, 'id'>;
+
+/** Feriado de un año concreto. */
+export interface Feriado {
+  id: number;
+  anio: number;
+  fecha: string; // yyyy-MM-dd
+  /** Fecha según la plantilla (null si se agregó a mano). */
+  fechaOriginal: string | null;
+  trasladado: boolean;
+  feriadoFijoId: number | null;
+  nombre: string;
+  /** Disposición que lo declara o lo traslada. */
+  documento: string | null;
+}
+
+export interface FeriadoRequest {
+  fecha: string;
+  nombre: string;
+  documento: string | null;
+}
+
+/** omitidos: feriados de la plantilla cuyo día ya estaba ocupado por otro feriado. */
+export interface GeneracionFeriados {
+  creados: number;
+  omitidos: string[];
 }
 
 /** Error que el backend devuelve como {titulo, mensaje}. */

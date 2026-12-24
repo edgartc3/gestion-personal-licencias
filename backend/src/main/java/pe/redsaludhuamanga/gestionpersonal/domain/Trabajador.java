@@ -10,20 +10,42 @@ public class Trabajador {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;
 
-    @Column(nullable = false, length = 8, columnDefinition = "char(8)")
+    /** Número de documento: DNI o carnet de extranjería (ver tipoDocumento). */
+    @Column(nullable = false, length = 12)
     private String dni;
 
-    @Column(nullable = false, length = 100)
-    private String apellidos;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "tipo_documento_id", nullable = false)
+    private TipoDocumento tipoDocumento;
+
+    @Column(name = "apellido_paterno", nullable = false, length = 60)
+    private String apellidoPaterno;
+
+    @Column(name = "apellido_materno", length = 60)
+    private String apellidoMaterno;
 
     @Column(nullable = false, length = 100)
     private String nombres;
 
-    @Column(nullable = false, length = 120)
-    private String cargo;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "genero_id", nullable = false)
+    private Genero genero;
 
-    @Column(nullable = false, length = 120)
-    private String establecimiento;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "profesion_id")
+    private Profesion profesion;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "cargo_id", nullable = false)
+    private Cargo cargo;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "condicion_laboral_id", nullable = false)
+    private CondicionLaboral condicionLaboral;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "establecimiento_id", nullable = false)
+    private Establecimiento establecimiento;
 
     @Column(name = "regimen_laboral", nullable = false, length = 30)
     private String regimenLaboral;
@@ -36,15 +58,26 @@ public class Trabajador {
 
     public Integer getId() { return id; }
     public String getDni() { return dni; }
-    public String getApellidos() { return apellidos; }
+    public TipoDocumento getTipoDocumento() { return tipoDocumento; }
+    public String getApellidoPaterno() { return apellidoPaterno; }
+    public String getApellidoMaterno() { return apellidoMaterno; }
     public String getNombres() { return nombres; }
-    public String getCargo() { return cargo; }
-    public String getEstablecimiento() { return establecimiento; }
+    public Genero getGenero() { return genero; }
+    /** null si el Excel no la indica. */
+    public Profesion getProfesion() { return profesion; }
+    public Cargo getCargo() { return cargo; }
+    public CondicionLaboral getCondicionLaboral() { return condicionLaboral; }
+    public Establecimiento getEstablecimiento() { return establecimiento; }
     public String getRegimenLaboral() { return regimenLaboral; }
     public boolean isActivo() { return activo; }
 
+    /** Apellido paterno y materno juntos. */
+    public String getApellidos() {
+        return apellidoMaterno == null ? apellidoPaterno : apellidoPaterno + " " + apellidoMaterno;
+    }
+
     /** "QUISPE HUAMÁN, María Elena" */
     public String getNombreCompleto() {
-        return apellidos + ", " + nombres;
+        return getApellidos() + ", " + nombres;
     }
 }

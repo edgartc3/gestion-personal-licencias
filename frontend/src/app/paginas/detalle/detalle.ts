@@ -1,8 +1,8 @@
-import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, input, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ApiService, aErrorApi } from '../../core/api';
 import { MESES, desdeIso, iso, nombreMes } from '../../core/fechas';
-import { CODIGO_VACACIONES, ErrorApi, Registro, Resumen, ResumenTipo, TipoRegistro, Trabajador, totalPendientes } from '../../core/modelos';
+import { CODIGO_VACACIONES, ErrorApi, Feriado, Registro, Resumen, ResumenTipo, TipoRegistro, Trabajador, totalPendientes } from '../../core/modelos';
 import { Encabezado } from '../../compartido/encabezado';
 import { Icono } from '../../compartido/iconos';
 import { Pie } from '../../compartido/pie';
@@ -19,6 +19,8 @@ interface Celda {
   delMes: boolean;
   finDeSemana: boolean;
   hoy: boolean;
+  /** Feriado de ese día (solo en los días del mes visible). */
+  feriado: Feriado | null;
   eventos: Registro[];
 }
 
@@ -38,6 +40,7 @@ const DIAS_SEMANA = ['LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB', 'DOM'];
   imports: [RouterLink, Encabezado, Pie, Icono, ModalLista, ModalPendientes, ModalRegistro, ModalFormulario, ModalEliminar, ModalReporte],
   templateUrl: './detalle.html',
   styleUrl: './detalle.scss',
+  host: { '(document:click)': 'clicFuera($event)' },
 })
 export class Detalle {
   private readonly api = inject(ApiService);
@@ -51,6 +54,8 @@ export class Detalle {
   protected readonly tipos = signal<TipoRegistro[]>([]);
   protected readonly resumen = signal<Resumen | null>(null);
   protected readonly registros = signal<Registro[]>([]);
+  /** Feriados creados para el año visible. */
+  protected readonly feriados = signal<Feriado[]>([]);
   protected readonly error = signal<ErrorApi | null>(null);
   protected readonly ventana = signal<Ventana | null>(null);
 
@@ -58,14 +63,15 @@ export class Detalle {
   protected readonly anio = signal(this.hoy.getFullYear());
   protected readonly mes = signal(this.hoy.getMonth()); // 0-11
 
+  // Panel para ir a un mes de un año específico
   protected readonly meses = MESES.map((_, i) => nombreMes(i));
-  /** Del año siguiente a 10 años atrás; se amplía si con las flechas se sale de ese rango. */
-  protected readonly anios = computed(() => {
-    const actual = this.hoy.getFullYear();
-    const max = Math.max(actual + 1, this.anio());
-    const min = Math.min(actual - 10, this.anio());
-    return Array.from({ length: max - min + 1 }, (_, i) => max - i);
-  });
+  protected readonly anioMin = 1990; // mismo rango de años que admite la base de datos
+  protected readonly anioMax = 2100;
+  protected readonly selectorAbierto = signal(false);
+  protected readonly anioSelector = signal(this.anio());
+  protected readonly anioValido = computed(() => this.anioSelector() >= this.anioMin && this.anioSelector() <= this.anioMax);
+  private readonly irMes = viewChild<ElementRef<HTMLElement>>('irMes');
+  private readonly botonMes = viewChild<ElementRef<HTMLButtonElement>>('botonMes');
 
   protected readonly tituloMes = computed(() => `${nombreMes(this.mes())} ${this.anio()}`);
   protected readonly mesMinuscula = computed(() => MESES[this.mes()]);
@@ -76,9 +82,8 @@ export class Detalle {
   protected readonly panelVacaciones = computed(() => this.paneles().find((p) => this.esVacaciones(p)));
   protected readonly panelesLicencias = computed(() => this.paneles().filter((p) => !this.esVacaciones(p)));
   protected readonly vacacionesPendientes = computed(() => this.resumen()?.vacaciones?.pendientes ?? []);
-  protected readonly usadosAnio = computed(() => this.resumen()?.vacaciones?.usadosAnio ?? 0);
-  /** Días pendientes = suma de los pendientes − días utilizados en el año. */
-  protected readonly totalPendientes = computed(() => totalPendientes(this.vacacionesPendientes(), this.usadosAnio()));
+  /** Días pendientes = suma de lo que queda de cada año. */
+  protected readonly totalPendientes = computed(() => totalPendientes(this.vacacionesPendientes()));
 
   /** Semanas (lunes a domingo) que cubren el mes visible. */
   protected readonly semanas = computed<Celda[][]>(() => {
@@ -90,6 +95,7 @@ export class Detalle {
     const ultimo = new Date(anio, mes + 1, 0);
     const hoyIso = iso(this.hoy);
     const regs = this.registros();
+    const feriados = new Map(this.feriados().map((f) => [f.fecha, f]));
 
     const semanas: Celda[][] = [];
     const d = new Date(inicio);
@@ -103,6 +109,7 @@ export class Detalle {
           delMes: d.getMonth() === mes,
           finDeSemana: d.getDay() === 0 || d.getDay() === 6,
           hoy: f === hoyIso,
+          feriado: d.getMonth() === mes ? (feriados.get(f) ?? null) : null,
           // Salvo vacaciones, los registros no ocupan sábados ni domingos
           eventos: regs.filter((r) => r.fechaDesde <= f && r.fechaHasta >= f
             && (r.tipo.codigo === CODIGO_VACACIONES || !(d.getDay() === 0 || d.getDay() === 6))),
@@ -121,6 +128,10 @@ export class Detalle {
     return [...vistos.values()].sort((a, b) => a.id - b.id);
   });
 
+  /** Feriados del mes visible, para la leyenda: «8 Inmaculada Concepción, 25 Navidad». */
+  protected readonly feriadosMes = computed(() => this.semanas().flat()
+    .filter((c) => c.feriado).map((c) => `${c.dia} ${c.feriado!.nombre}`).join(', '));
+
   constructor() {
     // Carga inicial y cada vez que cambia el trabajador
     effect(() => {
@@ -134,6 +145,8 @@ export class Detalle {
       const id = Number(this.id());
       void this.cargarMes(id, anio, mes);
     });
+    // Los feriados son los mismos para todos los trabajadores: se cargan al cambiar de año
+    effect(() => void this.cargarFeriados(this.anio()));
   }
 
   private async cargarTrabajador(id: number): Promise<void> {
@@ -161,6 +174,15 @@ export class Detalle {
     }
   }
 
+  private async cargarFeriados(anio: number): Promise<void> {
+    try {
+      const feriados = await this.api.feriados(anio);
+      if (anio === this.anio()) this.feriados.set(feriados);
+    } catch (e) {
+      this.error.set(aErrorApi(e));
+    }
+  }
+
   protected recargar(): void {
     void this.cargarMes(Number(this.id()), this.anio(), this.mes());
   }
@@ -177,13 +199,30 @@ export class Detalle {
     this.mes.set(this.hoy.getMonth());
   }
 
-  /** Listas de mes y año: van directo al mes elegido. */
-  protected irAMes(ev: Event): void {
-    this.mes.set(Number((ev.target as HTMLSelectElement).value));
+  protected alternarSelector(): void {
+    this.anioSelector.set(this.anio());
+    this.selectorAbierto.update((v) => !v);
   }
 
-  protected irAAnio(ev: Event): void {
-    this.anio.set(Number((ev.target as HTMLSelectElement).value));
+  /** Cierra el panel y devuelve el foco al título. */
+  protected cerrarSelector(): void {
+    if (!this.selectorAbierto()) return;
+    this.selectorAbierto.set(false);
+    this.botonMes()?.nativeElement.focus();
+  }
+
+  protected clicFuera(ev: MouseEvent): void {
+    if (this.selectorAbierto() && !this.irMes()?.nativeElement.contains(ev.target as Node)) this.selectorAbierto.set(false);
+  }
+
+  protected escribirAnio(ev: Event): void {
+    this.anioSelector.set(Math.trunc(Number((ev.target as HTMLInputElement).value)));
+  }
+
+  protected irAMes(mes: number): void {
+    this.anio.set(this.anioSelector());
+    this.mes.set(mes);
+    this.cerrarSelector();
   }
 
   // ---------- Paneles ----------

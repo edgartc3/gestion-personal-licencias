@@ -20,11 +20,21 @@ public class Usuario {
     @Column(name = "nombre_completo", nullable = false, length = 150)
     private String nombreCompleto;
 
-    @Column(nullable = false, length = 100)
+    /** Opcional: ya no se pide en el formulario de usuarios. */
+    @Column(length = 100)
     private String area;
 
     @Column(nullable = false)
     private boolean activo = true;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 10)
+    private Rol rol;
+
+    /** Obligatorio para los usuarios normales. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "establecimiento_id")
+    private Establecimiento establecimiento;
 
     @Column(name = "creado_en", nullable = false, insertable = false, updatable = false)
     private LocalDateTime creadoEn;
@@ -32,11 +42,24 @@ public class Usuario {
     protected Usuario() {
     }
 
-    public Usuario(String username, String passwordHash, String nombreCompleto, String area) {
-        this.username = username;
+    public Usuario(String username, String passwordHash, String nombreCompleto, String area,
+                   Rol rol, Establecimiento establecimiento, boolean activo) {
         this.passwordHash = passwordHash;
-        this.nombreCompleto = nombreCompleto;
         this.area = area;
+        actualizar(username, nombreCompleto, rol, establecimiento, activo);
+    }
+
+    public final void actualizar(String username, String nombreCompleto, Rol rol,
+                                 Establecimiento establecimiento, boolean activo) {
+        this.username = username;
+        this.nombreCompleto = nombreCompleto;
+        this.rol = rol;
+        this.establecimiento = establecimiento;
+        this.activo = activo;
+    }
+
+    public void cambiarPassword(String passwordHash) {
+        this.passwordHash = passwordHash;
     }
 
     public Integer getId() { return id; }
@@ -45,4 +68,6 @@ public class Usuario {
     public String getNombreCompleto() { return nombreCompleto; }
     public String getArea() { return area; }
     public boolean isActivo() { return activo; }
+    public Rol getRol() { return rol; }
+    public Establecimiento getEstablecimiento() { return establecimiento; }
 }

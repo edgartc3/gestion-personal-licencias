@@ -12,6 +12,7 @@ import org.apache.poi.xssf.usermodel.extensions.XSSFCellBorder.BorderSide;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pe.redsaludhuamanga.gestionpersonal.auth.Alcance;
 import pe.redsaludhuamanga.gestionpersonal.domain.Registro;
 import pe.redsaludhuamanga.gestionpersonal.domain.TipoRegistro;
 import pe.redsaludhuamanga.gestionpersonal.domain.Trabajador;
@@ -87,11 +88,14 @@ public class KardexService {
     private final TrabajadorRepository trabajadores;
     private final RegistroRepository registros;
     private final TipoRegistroRepository tipos;
+    private final Alcance alcance;
 
-    public KardexService(TrabajadorRepository trabajadores, RegistroRepository registros, TipoRegistroRepository tipos) {
+    public KardexService(TrabajadorRepository trabajadores, RegistroRepository registros, TipoRegistroRepository tipos,
+                         Alcance alcance) {
         this.trabajadores = trabajadores;
         this.registros = registros;
         this.tipos = tipos;
+        this.alcance = alcance;
     }
 
     /** @param meses meses 1-12 a incluir (una hoja por mes, en orden) */
@@ -105,15 +109,18 @@ public class KardexService {
                     "Seleccione al menos un mes para el reporte.");
         }
 
+        // Solo el personal que el usuario puede ver (null = todos los establecimientos)
+        Integer establecimientoId = alcance.establecimientoId();
+
         // Registros del periodo cubierto por los meses elegidos, agrupados por trabajador
         LocalDate ini = YearMonth.of(anio, mesesOrden.first()).atDay(1);
         LocalDate fin = YearMonth.of(anio, mesesOrden.last()).atEndOfMonth();
-        Map<Integer, List<Registro>> porTrabajador = registros.todosEnRango(ini, fin).stream()
+        Map<Integer, List<Registro>> porTrabajador = registros.todosEnRango(ini, fin, establecimientoId).stream()
                 .collect(Collectors.groupingBy(r -> r.getTrabajador().getId()));
 
         // Personal activo + quien tenga registros en el periodo aunque hoy esté inactivo
         Map<Integer, Trabajador> personal = new LinkedHashMap<>();
-        trabajadores.findByActivoTrueOrderByApellidosAscNombresAsc().forEach(t -> personal.put(t.getId(), t));
+        trabajadores.activos(establecimientoId).forEach(t -> personal.put(t.getId(), t));
         porTrabajador.values().forEach(l -> personal.putIfAbsent(l.getFirst().getTrabajador().getId(), l.getFirst().getTrabajador()));
         List<Trabajador> lista = personal.values().stream()
                 .sorted(Comparator.comparing(Trabajador::getApellidos, String.CASE_INSENSITIVE_ORDER)
@@ -251,9 +258,9 @@ public class KardexService {
             numero(r, 0, ++n, e.numero);
             texto(r, 1, (t.getApellidos() + " " + t.getNombres()).toUpperCase(Locale.ROOT), e.nombre);
             texto(r, 2, t.getDni(), e.centro);
-            texto(r, 3, t.getCargo(), e.dato);
+            texto(r, 3, t.getCargo().getNombre(), e.dato);
             texto(r, 4, t.getRegimenLaboral(), e.dato);
-            texto(r, 5, t.getEstablecimiento(), e.dato);
+            texto(r, 5, t.getEstablecimiento().getNombre(), e.dato);
 
             for (int d = 1; d <= 31; d++) {
                 int col = COL_DIA1 + d - 1;

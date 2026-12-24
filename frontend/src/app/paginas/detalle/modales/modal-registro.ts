@@ -14,7 +14,7 @@ import { ModalBase } from './modal-base';
         <span class="color" [style.background]="registro().tipo.color"></span>
         <div class="titulos">
           <h2>{{ registro().tipo.nombre }}</h2>
-          <p class="sub">{{ trabajador().nombreCompleto }} · DNI {{ trabajador().dni }}</p>
+          <p class="sub">{{ trabajador().nombreCompleto }} · {{ trabajador().tipoDocumento }} {{ trabajador().dni }}</p>
         </div>
         <div class="acciones">
           <button type="button" class="btn-icono editar" (click)="editar.emit()" title="Editar" aria-label="Editar registro">
@@ -34,6 +34,9 @@ import { ModalBase } from './modal-base';
         <div><dt>Desde</dt><dd>{{ dmy(registro().fechaDesde) }}</dd></div>
         <div><dt>Hasta</dt><dd>{{ dmy(registro().fechaHasta) }}</dd></div>
         <div><dt>Días</dt><dd>{{ registro().dias }} {{ registro().dias === 1 ? 'día' : 'días' }}</dd></div>
+        @if (registro().anioVacaciones; as anio) {
+          <div><dt>Año de las vacaciones</dt><dd>{{ anio }}</dd></div>
+        }
         <div><dt>Documento de sustento</dt><dd>{{ registro().documento || '—' }}</dd></div>
       </dl>
     </app-modal>

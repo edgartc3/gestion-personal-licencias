@@ -3,14 +3,17 @@ package pe.redsaludhuamanga.gestionpersonal.service;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pe.redsaludhuamanga.gestionpersonal.auth.Alcance;
 import pe.redsaludhuamanga.gestionpersonal.domain.Registro;
 import pe.redsaludhuamanga.gestionpersonal.domain.TipoRegistro;
 import pe.redsaludhuamanga.gestionpersonal.domain.Trabajador;
+import pe.redsaludhuamanga.gestionpersonal.domain.VacacionGanada;
 import pe.redsaludhuamanga.gestionpersonal.repository.RegistroRepository;
 import pe.redsaludhuamanga.gestionpersonal.repository.TipoRegistroRepository;
+import pe.redsaludhuamanga.gestionpersonal.repository.VacacionGanadaRepository;
+import pe.redsaludhuamanga.gestionpersonal.repository.VacacionUsoRepository;
 import pe.redsaludhuamanga.gestionpersonal.web.dto.Dtos.RegistroDto;
 import pe.redsaludhuamanga.gestionpersonal.web.dto.Dtos.RegistroRequest;
-import pe.redsaludhuamanga.gestionpersonal.web.dto.Dtos.VacacionPendienteDto;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -18,6 +21,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 @Service
 @Transactional(readOnly = true)
@@ -28,12 +32,19 @@ public class RegistroService {
     private final RegistroRepository registros;
     private final TipoRegistroRepository tipos;
     private final TrabajadorService trabajadores;
+    private final VacacionGanadaRepository vacacionesGanadas;
+    private final VacacionUsoRepository usos;
+    private final Alcance alcance;
 
     public RegistroService(RegistroRepository registros, TipoRegistroRepository tipos,
-                           TrabajadorService trabajadores) {
+                           TrabajadorService trabajadores, VacacionGanadaRepository vacacionesGanadas,
+                           VacacionUsoRepository usos, Alcance alcance) {
         this.registros = registros;
         this.tipos = tipos;
         this.trabajadores = trabajadores;
+        this.vacacionesGanadas = vacacionesGanadas;
+        this.usos = usos;
+        this.alcance = alcance;
     }
 
     public List<RegistroDto> listar(Integer trabajadorId, LocalDate desde, LocalDate hasta, Integer tipoId) {
@@ -53,8 +64,9 @@ public class RegistroService {
     public RegistroDto crear(Integer trabajadorId, RegistroRequest req, Integer usuarioId) {
         Trabajador t = trabajadores.obtenerEntidad(trabajadorId);
         TipoRegistro tipo = tipo(req.tipoId());
-        validar(t, tipo, req, null);
+        VacacionGanada vacacion = validar(t, tipo, req, null);
         Registro r = new Registro(t, tipo, req.fechaDesde(), req.fechaHasta(), limpiar(req.documento()), usuarioId);
+        r.usarVacacion(vacacion);
         return RegistroDto.de(registros.save(r));
     }
 
@@ -62,8 +74,9 @@ public class RegistroService {
     public RegistroDto actualizar(Integer id, RegistroRequest req) {
         Registro r = obtenerEntidad(id);
         TipoRegistro tipo = tipo(req.tipoId());
-        validar(r.getTrabajador(), tipo, req, r.getId());
+        VacacionGanada vacacion = validar(r.getTrabajador(), tipo, req, r);
         r.actualizar(tipo, req.fechaDesde(), req.fechaHasta(), limpiar(req.documento()));
+        r.usarVacacion(vacacion);
         return RegistroDto.de(r);
     }
 
@@ -75,7 +88,9 @@ public class RegistroService {
     // ---------------------------------------------------------------------
 
     private Registro obtenerEntidad(Integer id) {
-        return registros.findById(id).orElseThrow(() -> NegocioException.noEncontrado("El registro"));
+        Registro r = registros.findById(id).orElseThrow(() -> NegocioException.noEncontrado("El registro"));
+        alcance.verificar(r.getTrabajador());
+        return r;
     }
 
     private TipoRegistro tipo(Integer id) {
@@ -97,9 +112,13 @@ public class RegistroService {
 
     /**
      * Reglas: fechas en orden; salvo vacaciones, solo se cuentan los días de lunes a viernes;
-     * sin cruce con otros registros y vacaciones dentro de lo disponible.
+     * sin cruce con otros registros y vacaciones dentro del saldo del año elegido.
+     *
+     * @param editado registro que se edita (no cuenta para el cruce ni para el saldo) o null si es nuevo
+     * @return vacaciones ganadas de las que se descuenta, o null si no es de vacaciones
      */
-    private void validar(Trabajador t, TipoRegistro tipo, RegistroRequest req, Integer idExcluido) {
+    private VacacionGanada validar(Trabajador t, TipoRegistro tipo, RegistroRequest req, Registro editado) {
+        Integer idExcluido = editado == null ? null : editado.getId();
         LocalDate desde = req.fechaDesde();
         LocalDate hasta = req.fechaHasta();
         if (hasta.isBefore(desde)) {
@@ -128,25 +147,35 @@ public class RegistroService {
                             + " que se cruza con las fechas indicadas.");
                 });
 
-        if (!tipo.esVacaciones()) {
-            return;
+        return tipo.esVacaciones() ? vacacionConSaldo(t, tipo, req, editado) : null;
+    }
+
+    /** Vacaciones ganadas del año elegido, si ya se pueden usar y su saldo alcanza para los días solicitados. */
+    private VacacionGanada vacacionConSaldo(Trabajador t, TipoRegistro tipo, RegistroRequest req, Registro editado) {
+        Integer anio = req.anioVacaciones();
+        if (anio == null) {
+            throw new NegocioException(HttpStatus.UNPROCESSABLE_CONTENT, "Datos incompletos",
+                    "Seleccione el año de las vacaciones.");
         }
-        // Días pendientes = suma de las vacaciones ganadas activas (tabla vacacion_ganada)
-        //                  − vacaciones ya utilizadas en el año (sin contar el registro que se edita)
-        LocalDate iniAnio = LocalDate.of(desde.getYear(), 1, 1);
-        LocalDate finAnio = LocalDate.of(hasta.getYear(), 12, 31);
-        int usados = registros.enRango(t.getId(), iniAnio, finAnio).stream()
-                .filter(r -> r.getTipo().esVacaciones() && !Objects.equals(r.getId(), idExcluido))
-                .mapToInt(r -> r.diasDentroDe(iniAnio, finAnio))
-                .sum();
-        int ganados = trabajadores.pendientes(t.getId()).stream().mapToInt(VacacionPendienteDto::dias).sum();
-        int pendientes = Math.max(0, ganados - usados);
-        int solicitados = Registro.contar(tipo, desde, hasta);
-        if (solicitados > pendientes) {
+        // Las de un año se generan el 1 de enero del siguiente: en 2026 se usan las de 2025 y anteriores.
+        // Unas vacaciones inactivas solo se aceptan si el registro que se edita ya las usaba.
+        VacacionGanada actual = editado == null ? null : editado.getVacacion();
+        VacacionGanada v = (anio >= req.fechaDesde().getYear() || anio < 1990 ? Optional.<VacacionGanada>empty()
+                : vacacionesGanadas.findByTrabajadorIdAndAnio(t.getId(), anio.shortValue()))
+                .filter(x -> x.getEstado() == VacacionGanada.ACTIVO
+                        || (actual != null && actual.getId().equals(x.getId())))
+                .orElseThrow(() -> new NegocioException(HttpStatus.UNPROCESSABLE_CONTENT, "Vacaciones no disponibles",
+                        "El trabajador no tiene vacaciones de " + anio + " que se puedan usar en "
+                        + req.fechaDesde().getYear() + ". Elija otro año."));
+
+        long saldo = Math.max(0, v.getDias() - usos.usados(v.getId(), editado == null ? null : editado.getId()));
+        int solicitados = Registro.contar(tipo, req.fechaDesde(), req.fechaHasta());
+        if (solicitados > saldo) {
             throw new NegocioException(HttpStatus.UNPROCESSABLE_CONTENT, "Vacaciones no disponibles",
-                    "El trabajador solo tiene " + pendientes + " días de vacaciones pendientes"
-                    + " y está solicitando " + solicitados
-                    + ". Ajuste las fechas o elija otro tipo de registro.");
+                    "Al trabajador le " + (saldo == 1 ? "queda 1 día" : "quedan " + saldo + " días")
+                    + " de las vacaciones de " + anio + " y está solicitando " + solicitados
+                    + ". Ajuste las fechas o registre los demás días con otro año.");
         }
+        return v;
     }
 }

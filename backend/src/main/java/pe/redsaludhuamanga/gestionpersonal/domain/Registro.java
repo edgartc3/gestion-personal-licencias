@@ -5,6 +5,8 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
 
 /** Una licencia, vacación, falta, etc. de un trabajador entre dos fechas (inclusive). */
 @Entity
@@ -41,6 +43,10 @@ public class Registro {
     @Column(name = "modificado_en")
     private LocalDateTime modificadoEn;
 
+    /** Año de vacaciones del que se descuentan los días: uno en vacaciones; vacío en los demás tipos. */
+    @OneToMany(mappedBy = "registro", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<VacacionUso> usos = new ArrayList<>();
+
     protected Registro() {
     }
 
@@ -60,6 +66,22 @@ public class Registro {
         this.fechaHasta = hasta;
         this.documento = documento;
         this.modificadoEn = LocalDateTime.now();
+    }
+
+    /** Descuenta todos los días del registro de esas vacaciones ganadas; null si no es de vacaciones. */
+    public void usarVacacion(VacacionGanada vacacion) {
+        if (vacacion == null) {
+            usos.clear();
+        } else if (usos.isEmpty()) {
+            usos.add(new VacacionUso(this, vacacion, getDias()));
+        } else {
+            usos.get(0).actualizar(vacacion, getDias());
+        }
+    }
+
+    /** Vacaciones ganadas de las que se descuenta, o null si no es de vacaciones. */
+    public VacacionGanada getVacacion() {
+        return usos.isEmpty() ? null : usos.get(0).getVacacion();
     }
 
     /**

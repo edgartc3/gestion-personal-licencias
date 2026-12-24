@@ -17,7 +17,7 @@ type Periodo = 'anio' | 'rango' | 'historial';
         <div class="modal-cabecera">
           <div class="titulos">
             <h2>Descargar reporte</h2>
-            <p class="sub">{{ trabajador().nombreCompleto }} · DNI {{ trabajador().dni }}</p>
+            <p class="sub">{{ trabajador().nombreCompleto }} · {{ trabajador().tipoDocumento }} {{ trabajador().dni }}</p>
           </div>
           <button type="button" class="btn-icono" (click)="cerrar.emit()" aria-label="Cerrar"><app-icono nombre="cerrar" /></button>
         </div>

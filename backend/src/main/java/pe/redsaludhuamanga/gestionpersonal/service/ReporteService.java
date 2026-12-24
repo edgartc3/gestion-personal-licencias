@@ -130,10 +130,10 @@ public class ReporteService {
         PdfPTable tabla = new PdfPTable(new float[]{1.1f, 3f, 1.1f, 2f});
         tabla.setWidthPercentage(100);
         celdaDato(tabla, "Trabajador", t.getNombreCompleto());
-        celdaDato(tabla, "DNI", t.getDni());
-        celdaDato(tabla, "Cargo", t.getCargo());
+        celdaDato(tabla, t.getTipoDocumento().getNombre(), t.getDni());
+        celdaDato(tabla, "Cargo", t.getCargo().getNombre());
         celdaDato(tabla, "Régimen", t.getRegimenLaboral());
-        celdaDato(tabla, "Establecimiento", t.getEstablecimiento());
+        celdaDato(tabla, "Establecimiento", t.getEstablecimiento().getNombre());
         celdaDato(tabla, "", "");
         tabla.setSpacingAfter(14);
         doc.add(tabla);
@@ -177,22 +177,24 @@ public class ReporteService {
         List<VacacionPendienteDto> pendientes = vac.pendientes();
 
         doc.add(seccion("Saldo de vacaciones al " + DMY.format(hoy)));
-        PdfPTable tabla = tabla(new float[]{2f, 2f, 1.5f}, "Periodo (año)", "Fecha de registro", "Días ganados");
+        PdfPTable tabla = tabla(new float[]{1.6f, 2f, 1.4f, 1.4f, 1.6f},
+                "Año", "Fecha de registro", "Días ganados", "Días usados", "Días pendientes");
         if (pendientes.isEmpty()) {
             PdfPCell c = celda("No tiene vacaciones ganadas pendientes.", NOTA, Element.ALIGN_LEFT);
-            c.setColspan(3);
+            c.setColspan(5);
             tabla.addCell(c);
         }
         for (VacacionPendienteDto v : pendientes) {
             tabla.addCell(celda(String.valueOf(v.anio()), TEXTO, Element.ALIGN_LEFT));
             tabla.addCell(celda(v.fechaRegistro() == null ? "" : DMY.format(v.fechaRegistro()), TEXTO, Element.ALIGN_LEFT));
             tabla.addCell(celda(String.valueOf(v.dias()), TEXTO, Element.ALIGN_RIGHT));
+            tabla.addCell(celda(String.valueOf(v.usados()), TEXTO, Element.ALIGN_RIGHT));
+            tabla.addCell(celda(String.valueOf(v.saldo()), TEXTO, Element.ALIGN_RIGHT));
         }
-        int ganados = pendientes.stream().mapToInt(VacacionPendienteDto::dias).sum();
-        int saldo = Math.max(0, ganados - vac.usadosAnio());
-        filaTotal(tabla, "Total ganado", "", String.valueOf(ganados));
-        filaTotal(tabla, "Usados en " + hoy.getYear(), "", "- " + vac.usadosAnio());
-        filaTotal(tabla, "Días pendientes", "", String.valueOf(saldo));
+        filaTotal(tabla, "Total",
+                String.valueOf(pendientes.stream().mapToInt(VacacionPendienteDto::dias).sum()),
+                String.valueOf(pendientes.stream().mapToInt(VacacionPendienteDto::usados).sum()),
+                String.valueOf(pendientes.stream().mapToInt(VacacionPendienteDto::saldo).sum()));
         tabla.setSpacingAfter(6);
         doc.add(tabla);
     }
@@ -210,7 +212,7 @@ public class ReporteService {
         int n = 1;
         for (Registro r : regs) {
             tabla.addCell(celda(String.valueOf(n++), TEXTO, Element.ALIGN_RIGHT));
-            tabla.addCell(celdaTipo(r.getTipo()));
+            tabla.addCell(celdaTipo(r.getTipo(), r.getVacacion() == null ? "" : " (año " + r.getVacacion().getAnio() + ")"));
             tabla.addCell(celda(DMY.format(r.getFechaDesde()), TEXTO, Element.ALIGN_LEFT));
             tabla.addCell(celda(DMY.format(r.getFechaHasta()), TEXTO, Element.ALIGN_LEFT));
             int dias = r.diasDentroDe(ini, fin);
@@ -267,12 +269,16 @@ public class ReporteService {
 
     /** Nombre del tipo con un cuadrito de su color (el mismo del calendario). */
     private static PdfPCell celdaTipo(TipoRegistro tipo) {
+        return celdaTipo(tipo, "");
+    }
+
+    private static PdfPCell celdaTipo(TipoRegistro tipo, String detalle) {
         Phrase ph = new Phrase();
         Chunk marca = new Chunk("\u00A0\u00A0\u00A0", TEXTO);
         marca.setBackground(color(tipo.getColor()), 0, 0, 0, -1);
         ph.add(marca);
         ph.add(new Chunk("\u00A0\u00A0", TEXTO));
-        ph.add(new Chunk(tipo.getNombre(), TEXTO));
+        ph.add(new Chunk(tipo.getNombre() + detalle, TEXTO));
         PdfPCell c = new PdfPCell(ph);
         c.setBorderColor(GRIS_BORDE);
         c.setPadding(5);

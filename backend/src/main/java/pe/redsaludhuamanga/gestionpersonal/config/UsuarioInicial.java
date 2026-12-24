@@ -7,10 +7,11 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
 import pe.redsaludhuamanga.gestionpersonal.auth.AuthService;
+import pe.redsaludhuamanga.gestionpersonal.domain.Rol;
 import pe.redsaludhuamanga.gestionpersonal.domain.Usuario;
 import pe.redsaludhuamanga.gestionpersonal.repository.UsuarioRepository;
 
-/** Crea el primer usuario del sistema si la tabla usuario está vacía. */
+/** Crea el primer usuario del sistema, administrador, si la tabla usuario está vacía. */
 @Component
 public class UsuarioInicial implements ApplicationRunner {
 
@@ -43,7 +44,7 @@ public class UsuarioInicial implements ApplicationRunner {
                 log.warn("La tabla usuario está vacía y no se definió APP_PASSWORD_INICIAL: no se creó el usuario inicial.");
                 return;
             }
-            usuarios.save(new Usuario(username, auth.hash(password), nombre, area));
+            usuarios.save(new Usuario(username, auth.hash(password), nombre, area, Rol.ADMIN, null, true));
             log.info("Usuario inicial '{}' creado (ver app.usuario-inicial.* en application.properties).", username);
         }
     }

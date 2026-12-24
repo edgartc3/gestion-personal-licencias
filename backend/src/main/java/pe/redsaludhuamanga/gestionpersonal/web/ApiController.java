@@ -81,7 +81,7 @@ public class ApiController {
 
     @GetMapping("/trabajadores/{id}/vacaciones")
     public List<VacacionPendienteDto> vacaciones(@PathVariable Integer id) {
-        return trabajadores.pendientes(id);
+        return trabajadores.pendientes(id, LocalDate.now().getYear());
     }
 
     @GetMapping("/trabajadores/{id}/registros")

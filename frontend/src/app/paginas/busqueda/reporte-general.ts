@@ -15,7 +15,7 @@ import { Icono } from '../../compartido/iconos';
         <span class="icono"><app-icono nombre="descargar" [tamano]="20" /></span>
         <div>
           <h2 id="rg-titulo">Reporte general del personal</h2>
-          <p>Kardex de asistencia de todos los trabajadores en Excel: una hoja por cada mes seleccionado.</p>
+          <p>Kardex de asistencia del personal en Excel: una hoja por cada mes seleccionado.</p>
         </div>
       </div>
 
