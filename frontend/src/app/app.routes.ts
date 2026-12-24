@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard, invitadoGuard } from './core/auth';
+import { adminGuard, authGuard, invitadoGuard } from './core/auth';
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'busqueda' },
@@ -20,6 +20,18 @@ export const routes: Routes = [
     canActivate: [authGuard],
     title: 'Detalle del trabajador – Gestión de Personal',
     loadComponent: () => import('./paginas/detalle/detalle').then((m) => m.Detalle),
+  },
+  {
+    path: 'feriados',
+    canActivate: [authGuard, adminGuard],
+    title: 'Feriados – Gestión de Personal',
+    loadComponent: () => import('./paginas/feriados/feriados').then((m) => m.Feriados),
+  },
+  {
+    path: 'usuarios',
+    canActivate: [authGuard, adminGuard],
+    title: 'Usuarios – Gestión de Personal',
+    loadComponent: () => import('./paginas/usuarios/usuarios').then((m) => m.Usuarios),
   },
   { path: '**', redirectTo: 'busqueda' },
 ];

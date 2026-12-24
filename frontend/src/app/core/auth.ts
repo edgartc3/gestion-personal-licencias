@@ -23,6 +23,7 @@ export class AuthService {
 
   readonly sesion = signal<Sesion | null>(leerSesion());
   readonly autenticado = computed(() => this.sesion() !== null);
+  readonly esAdmin = computed(() => this.sesion()?.rol === 'ADMIN');
 
   async login(username: string, password: string): Promise<void> {
     const s = await firstValueFrom(this.http.post<Sesion>('/api/auth/login', { username, password }));
@@ -69,6 +70,10 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
 
 export const authGuard: CanActivateFn = () =>
   inject(AuthService).autenticado() ? true : inject(Router).createUrlTree(['/login']);
+
+/** Va después de authGuard: los usuarios normales vuelven a la búsqueda. */
+export const adminGuard: CanActivateFn = () =>
+  inject(AuthService).esAdmin() ? true : inject(Router).createUrlTree(['/busqueda']);
 
 export const invitadoGuard: CanActivateFn = () =>
   inject(AuthService).autenticado() ? inject(Router).createUrlTree(['/busqueda']) : true;

@@ -1,0 +1,74 @@
+<div class="pagina">
+  <app-encabezado />
+
+  <main class="contenido">
+    <a class="volver" routerLink="/busqueda"><app-icono nombre="volver" [tamano]="16" /> Volver a la búsqueda</a>
+
+    <div class="titulo">
+      <div>
+        <h1>Usuarios</h1>
+        <p>El usuario normal ve solo al personal de su establecimiento; si es HUAMANGA, al de todos.</p>
+      </div>
+      <button type="button" class="btn btn-primario" [disabled]="cargando() || !!error()" (click)="abrir({ tipo: 'formulario', usuario: null })">Nuevo usuario</button>
+    </div>
+
+    @if (error(); as e) {
+      <div class="alerta-error" role="alert">
+        <app-icono nombre="alerta" [tamano]="20" />
+        <div><strong>{{ e.titulo }}</strong><p>{{ e.mensaje }}</p></div>
+      </div>
+    }
+
+    @if (cargando()) {
+      <p class="cargando">Cargando…</p>
+    } @else if (usuarios().length) {
+      <section class="tarjeta lista">
+        <table>
+          <thead>
+            <tr><th>USUARIO</th><th>ROL</th><th>ESTABLECIMIENTO</th><th>ESTADO</th><th class="d"><span class="sr-only">Acciones</span></th></tr>
+          </thead>
+          <tbody>
+            @for (u of usuarios(); track u.id) {
+              <tr [class.inactivo]="!u.activo">
+                <td><strong>{{ u.nombre }}</strong><span>{{ u.username }}{{ u.area ? ' · ' + u.area : '' }}</span></td>
+                <td>{{ u.rol === 'ADMIN' ? 'Administrador' : 'Normal' }}</td>
+                <td>{{ u.establecimiento?.nombre ?? '—' }}</td>
+                <td><span class="chip" [class.activo]="u.activo">{{ u.activo ? 'Activo' : 'Inactivo' }}</span></td>
+                <td class="d">
+                  <button type="button" class="btn-icono" (click)="abrir({ tipo: 'formulario', usuario: u })"
+                          title="Editar" [attr.aria-label]="'Editar ' + u.username"><app-icono nombre="editar" [tamano]="16" /></button>
+                  <button type="button" class="btn-icono" [disabled]="u.username === propio()" (click)="abrir({ tipo: 'eliminar', usuario: u })"
+                          [title]="u.username === propio() ? 'No puede eliminar su propio usuario' : 'Eliminar'"
+                          [attr.aria-label]="'Eliminar ' + u.username"><app-icono nombre="eliminar" [tamano]="16" /></button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </section>
+    }
+  </main>
+
+  <app-pie />
+</div>
+
+@if (modal(); as m) {
+  @if (m.tipo === 'formulario') {
+    <app-modal-usuario [usuario]="m.usuario" [establecimientos]="establecimientos()" [propio]="m.usuario?.username === propio()"
+                       (cerrar)="cerrar()" (guardado)="guardado()" />
+  } @else {
+    <app-modal [ancho]="440" etiqueta="Eliminar usuario" (cerrar)="cerrar()">
+      <div class="confirmar">
+        <h2>¿Eliminar este usuario?</h2>
+        <p>Se eliminará a «{{ m.usuario.username }}» ({{ m.usuario.nombre }}). Esta acción no se puede deshacer.</p>
+        @if (errorEliminar(); as e) {
+          <div class="alerta-error" role="alert"><app-icono nombre="alerta" [tamano]="20" /><div><strong>{{ e.titulo }}</strong><p>{{ e.mensaje }}</p></div></div>
+        }
+        <div class="acciones">
+          <button type="button" class="btn btn-secundario" (click)="cerrar()">Cancelar</button>
+          <button type="button" class="btn btn-peligro" [disabled]="eliminando()" (click)="eliminar(m.usuario)">{{ eliminando() ? 'Eliminando…' : 'Eliminar' }}</button>
+        </div>
+      </div>
+    </app-modal>
+  }
+}

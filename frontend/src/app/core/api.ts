@@ -1,7 +1,8 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { ErrorApi, Registro, RegistroRequest, Resumen, TipoRegistro, Trabajador } from './modelos';
+import { ErrorApi, Establecimiento, Feriado, FeriadoFijo, FeriadoFijoRequest, FeriadoRequest, GeneracionFeriados, Registro, RegistroRequest,
+  Resumen, SugerenciaUsuario, TipoRegistro, Trabajador, Usuario, UsuarioRequest } from './modelos';
 
 /** Acceso a la API REST del backend Spring Boot (vía el proxy /api de Angular). */
 @Injectable({ providedIn: 'root' })
@@ -42,6 +43,71 @@ export class ApiService {
 
   eliminarRegistro(id: number): Promise<void> {
     return firstValueFrom(this.http.delete<void>(`/api/registros/${id}`));
+  }
+
+  // ---------- Usuarios (solo administradores) ----------
+  usuarios(): Promise<Usuario[]> {
+    return firstValueFrom(this.http.get<Usuario[]>('/api/usuarios'));
+  }
+
+  /** Trabajadores por documento, apellidos y nombres o establecimiento, para crear su usuario. */
+  buscarTrabajadoresParaUsuario(q: string): Promise<Trabajador[]> {
+    return firstValueFrom(this.http.get<Trabajador[]>('/api/usuarios/trabajadores', { params: { q } }));
+  }
+
+  sugerirUsuario(trabajadorId: number): Promise<SugerenciaUsuario> {
+    return firstValueFrom(this.http.get<SugerenciaUsuario>('/api/usuarios/sugerencia', { params: { trabajadorId } }));
+  }
+
+  establecimientos(): Promise<Establecimiento[]> {
+    return firstValueFrom(this.http.get<Establecimiento[]>('/api/establecimientos'));
+  }
+
+  /** Crea el usuario o, si viene id, lo actualiza. */
+  guardarUsuario(id: number | null, req: UsuarioRequest): Promise<Usuario> {
+    return firstValueFrom(id == null
+      ? this.http.post<Usuario>('/api/usuarios', req)
+      : this.http.put<Usuario>(`/api/usuarios/${id}`, req));
+  }
+
+  eliminarUsuario(id: number): Promise<void> {
+    return firstValueFrom(this.http.delete<void>(`/api/usuarios/${id}`));
+  }
+
+  // ---------- Feriados ----------
+  feriadosFijos(): Promise<FeriadoFijo[]> {
+    return firstValueFrom(this.http.get<FeriadoFijo[]>('/api/feriados-fijos'));
+  }
+
+  /** Crea el feriado de la plantilla o, si viene id, lo actualiza. */
+  guardarFeriadoFijo(id: number | null, req: FeriadoFijoRequest): Promise<FeriadoFijo> {
+    return firstValueFrom(id == null
+      ? this.http.post<FeriadoFijo>('/api/feriados-fijos', req)
+      : this.http.put<FeriadoFijo>(`/api/feriados-fijos/${id}`, req));
+  }
+
+  eliminarFeriadoFijo(id: number): Promise<void> {
+    return firstValueFrom(this.http.delete<void>(`/api/feriados-fijos/${id}`));
+  }
+
+  feriados(anio: number): Promise<Feriado[]> {
+    return firstValueFrom(this.http.get<Feriado[]>('/api/feriados', { params: { anio } }));
+  }
+
+  /** Copia al año los feriados de la plantilla que todavía no tiene. */
+  generarFeriados(anio: number): Promise<GeneracionFeriados> {
+    return firstValueFrom(this.http.post<GeneracionFeriados>('/api/feriados/generar', null, { params: { anio } }));
+  }
+
+  /** Crea el feriado o, si viene id, lo actualiza (también para trasladarlo). */
+  guardarFeriado(id: number | null, req: FeriadoRequest): Promise<Feriado> {
+    return firstValueFrom(id == null
+      ? this.http.post<Feriado>('/api/feriados', req)
+      : this.http.put<Feriado>(`/api/feriados/${id}`, req));
+  }
+
+  eliminarFeriado(id: number): Promise<void> {
+    return firstValueFrom(this.http.delete<void>(`/api/feriados/${id}`));
   }
 
   /**

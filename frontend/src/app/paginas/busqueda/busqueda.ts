@@ -1,6 +1,7 @@
-import { Component, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ApiService, aErrorApi } from '../../core/api';
+import { AuthService } from '../../core/auth';
 import { ErrorApi, Trabajador } from '../../core/modelos';
 import { Encabezado } from '../../compartido/encabezado';
 import { Icono } from '../../compartido/iconos';
@@ -21,7 +22,10 @@ export class Busqueda {
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
 
+  private readonly auth = inject(AuthService);
+
   protected readonly minimo = MINIMO;
+  protected readonly soloEstablecimiento = computed(() => this.auth.sesion()?.soloEstablecimiento);
   /** Al volver desde el detalle se recupera la última búsqueda (?q=...). */
   protected readonly texto = signal(inject(ActivatedRoute).snapshot.queryParamMap.get('q') ?? '');
   protected readonly buscado = signal<string | null>(null);

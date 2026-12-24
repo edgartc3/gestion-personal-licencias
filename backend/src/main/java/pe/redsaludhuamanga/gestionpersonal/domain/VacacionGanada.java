@@ -4,9 +4,9 @@ import jakarta.persistence.*;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
-/** Días de vacaciones ganados por un trabajador en un año (tabla vacacion_ganada). */
+/** Días de vacaciones ganados por un trabajador en un año (tabla vacacion). */
 @Entity
-@Table(name = "vacacion_ganada")
+@Table(name = "vacacion")
 public class VacacionGanada {
 
     /** Valores de la columna estado. */

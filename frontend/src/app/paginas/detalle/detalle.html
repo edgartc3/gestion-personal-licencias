@@ -19,7 +19,7 @@
         <span class="avatar">{{ t.iniciales }}</span>
         <div class="ficha-datos">
           <h1>{{ t.nombreCompleto }}</h1>
-          <p>DNI {{ t.dni }} · {{ t.cargo }} · {{ t.establecimiento }} · {{ t.regimenLaboral }}</p>
+          <p>{{ t.tipoDocumento }} {{ t.dni }} · {{ t.cargo }} · {{ t.establecimiento }} · {{ t.regimenLaboral }}</p>
         </div>
         <button type="button" class="btn btn-secundario btn-reporte" (click)="abrirReporte()"
                 [disabled]="!tipos().length" title="Descargar el reporte de vacaciones y licencias en PDF">
@@ -78,12 +78,39 @@
           <button type="button" class="btn-hoy" (click)="irAHoy()">Hoy</button>
           <button type="button" class="flecha" (click)="moverMes(-1)" aria-label="Mes anterior">‹</button>
           <button type="button" class="flecha" (click)="moverMes(1)" aria-label="Mes siguiente">›</button>
-          <h2>{{ tituloMes() }}</h2>
+          <!-- Título del mes: abre el panel para ir a un mes de un año específico -->
+          <div class="ir-mes" #irMes (keydown.escape)="cerrarSelector()">
+            <h2>
+              <button type="button" class="titulo-mes" #botonMes (click)="alternarSelector()" title="Ir a otro mes o año"
+                      [attr.aria-expanded]="selectorAbierto()">{{ tituloMes() }} <span aria-hidden="true">▾</span></button>
+            </h2>
+            @if (selectorAbierto()) {
+              <div class="selector" role="group" aria-label="Ir a un mes y año">
+                <div class="selector-anio">
+                  <button type="button" class="flecha" (click)="anioSelector.set(anioSelector() - 1)"
+                          [disabled]="anioSelector() <= anioMin" aria-label="Año anterior">‹</button>
+                  <input type="number" class="control" aria-label="Año" [min]="anioMin" [max]="anioMax"
+                         [value]="anioSelector()" (input)="escribirAnio($event)" />
+                  <button type="button" class="flecha" (click)="anioSelector.set(anioSelector() + 1)"
+                          [disabled]="anioSelector() >= anioMax" aria-label="Año siguiente">›</button>
+                </div>
+                <div class="selector-meses">
+                  @for (m of meses; track $index) {
+                    <button type="button" (click)="irAMes($index)" [disabled]="!anioValido()"
+                            [attr.aria-current]="$index === mes() && anioSelector() === anio() ? 'date' : null">{{ m }}</button>
+                  }
+                </div>
+              </div>
+            }
+          </div>
           <span class="ayuda">Haga clic en un día libre para crear un nuevo registro</span>
         </div>
 
-        @if (leyenda().length) {
+        @if (leyenda().length || feriadosMes()) {
           <div class="leyenda">
+            @if (feriadosMes(); as f) {
+              <span><i class="feriado"></i>Feriado<span class="nombres">{{ f }}</span></span>
+            }
             @for (t of leyenda(); track t.id) {
               <span><i [style.background]="t.color"></i>{{ t.nombre }}</span>
             }
@@ -97,12 +124,15 @@
           @for (semana of semanas(); track semana[0].fecha) {
             <div class="fila" role="row">
               @for (c of semana; track c.fecha) {
-                <div role="gridcell" class="celda" [class.fuera]="!c.delMes" [class.finde]="c.finDeSemana"
+                <div role="gridcell" class="celda" [class.fuera]="!c.delMes" [class.finde]="c.finDeSemana" [class.feriado]="c.feriado"
                      [class.ocupado]="c.delMes && c.eventos.length"
                      [attr.tabindex]="c.delMes && !c.eventos.length ? 0 : null" (click)="clicDia(c)" (keydown.enter)="clicDia(c)"
                      [attr.title]="c.delMes && c.eventos.length ? 'Este día ya tiene un registro' : null"
-                     [attr.aria-label]="c.delMes && !c.eventos.length ? 'Crear registro el ' + c.dia + ' de ' + mesMinuscula() : null">
+                     [attr.aria-label]="c.delMes && !c.eventos.length ? 'Crear registro el ' + c.dia + ' de ' + mesMinuscula() + (c.feriado ? ', feriado: ' + c.feriado.nombre : '') : null">
                   <span class="dia" [class.hoy]="c.hoy">{{ c.dia }}</span>
+                  @if (c.feriado; as f) {
+                    <span class="nombre-feriado" [title]="'Feriado: ' + f.nombre + (f.documento ? ' – ' + f.documento : '')">{{ f.nombre }}</span>
+                  }
                   @for (r of c.eventos; track r.id; let i = $index) {
                     <button type="button" class="evento" [style.background]="r.tipo.color"
                             (click)="clicEvento($event, r)" (keydown.enter)="$event.stopPropagation()"
@@ -127,7 +157,6 @@
           }
           @case ('pendientes') {
             <app-modal-pendientes [trabajador]="t" [tipo]="panelVacaciones()?.tipo"
-                                  [anio]="anio()" [usados]="usadosAnio()"
                                   [pendientes]="vacacionesPendientes()" (cerrar)="cerrarVentana()" />
           }
           @case ('registro') {

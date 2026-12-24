@@ -1,12 +1,12 @@
 import { Component, computed, input, output } from '@angular/core';
 import { dmy } from '../../../core/fechas';
-import { TipoRegistro, Trabajador, VacacionPendiente, prorratearUso, totalPendientes } from '../../../core/modelos';
+import { TipoRegistro, Trabajador, VacacionPendiente, saldoVacacion, totalPendientes } from '../../../core/modelos';
 import { Icono } from '../../../compartido/iconos';
 import { ModalBase } from './modal-base';
 
 /**
  * 04b · Vacaciones pendientes por año (al pulsar la franja de pendientes).
- * Los días utilizados en el año se prorratean entre los años pendientes, empezando por el más antiguo.
+ * Los días usados de cada año son los de los registros que lo eligieron.
  */
 @Component({
   selector: 'app-modal-pendientes',
@@ -17,7 +17,7 @@ import { ModalBase } from './modal-base';
         <span class="color" [style.background]="tipo()?.color ?? 'var(--primary-600)'"></span>
         <div class="titulos">
           <h2>Vacaciones pendientes</h2>
-          <p class="sub">{{ trabajador().nombreCompleto }} · {{ usados() }} {{ usados() === 1 ? 'día utilizado' : 'días utilizados' }} en {{ anio() }}</p>
+          <p class="sub">{{ trabajador().nombreCompleto }} · {{ usados() }} {{ usados() === 1 ? 'día utilizado' : 'días utilizados' }}</p>
         </div>
         <button type="button" class="btn-icono" (click)="cerrar.emit()" aria-label="Cerrar"><app-icono nombre="cerrar" /></button>
       </div>
@@ -26,14 +26,14 @@ import { ModalBase } from './modal-base';
         <p class="vacio">El trabajador no tiene vacaciones pendientes.</p>
       } @else {
         <table>
-          <thead><tr><th>N°</th><th>AÑO</th><th>DÍAS GANADOS</th><th>USO EN {{ anio() }}</th><th>DÍAS PENDIENTES</th><th>FECHA DE REGISTRO</th></tr></thead>
+          <thead><tr><th>N°</th><th>AÑO</th><th>DÍAS GANADOS</th><th>DÍAS USADOS</th><th>DÍAS PENDIENTES</th><th>FECHA DE REGISTRO</th></tr></thead>
           <tbody>
             @for (p of pendientes(); track p.anio; let i = $index) {
               <tr>
                 <td>{{ i + 1 }}</td><td>{{ p.anio }}</td>
                 <td>{{ p.dias }}</td>
-                <td [class.usado]="uso()[i] > 0">{{ uso()[i] }}</td>
-                <td><strong class="pend">{{ p.dias - uso()[i] }}</strong></td>
+                <td [class.usado]="p.usados > 0">{{ p.usados }}</td>
+                <td><strong class="pend">{{ saldo(p) }}</strong></td>
                 <td>{{ dmy(p.fechaRegistro) }}</td>
               </tr>
             }
@@ -61,13 +61,11 @@ import { ModalBase } from './modal-base';
 export class ModalPendientes {
   readonly trabajador = input.required<Trabajador>();
   readonly tipo = input<TipoRegistro | undefined>();
-  readonly anio = input.required<number>();
-  /** Días de vacaciones utilizados en el año. */
-  readonly usados = input(0);
   readonly pendientes = input<VacacionPendiente[]>([]);
   readonly cerrar = output<void>();
 
-  protected readonly uso = computed(() => prorratearUso(this.pendientes(), this.usados()));
-  protected readonly total = computed(() => totalPendientes(this.pendientes(), this.usados()));
+  protected readonly usados = computed(() => this.pendientes().reduce((s, v) => s + v.usados, 0));
+  protected readonly saldo = saldoVacacion;
+  protected readonly total = computed(() => totalPendientes(this.pendientes()));
   protected readonly dmy = dmy;
 }

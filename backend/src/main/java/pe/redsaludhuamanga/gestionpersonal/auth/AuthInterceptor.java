@@ -4,10 +4,15 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
+import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
+import pe.redsaludhuamanga.gestionpersonal.domain.Rol;
 import pe.redsaludhuamanga.gestionpersonal.service.NegocioException;
 
-/** Exige el encabezado "Authorization: Bearer &lt;token&gt;" en todas las rutas /api salvo el login. */
+/**
+ * Exige el encabezado "Authorization: Bearer &lt;token&gt;" en todas las rutas /api salvo el login,
+ * y el rol de administrador en las marcadas con {@link SoloAdmin}.
+ */
 @Component
 public class AuthInterceptor implements HandlerInterceptor {
 
@@ -32,6 +37,11 @@ public class AuthInterceptor implements HandlerInterceptor {
         AuthService.Sesion sesion = auth.validar(token(req)).orElseThrow(() ->
                 new NegocioException(HttpStatus.UNAUTHORIZED, "Sesión expirada",
                         "Su sesión ha expirado. Inicie sesión nuevamente."));
+        if (sesion.rol() != Rol.ADMIN && handler instanceof HandlerMethod m
+                && (m.hasMethodAnnotation(SoloAdmin.class) || m.getBeanType().isAnnotationPresent(SoloAdmin.class))) {
+            throw new NegocioException(HttpStatus.FORBIDDEN, "Sin acceso",
+                    "Solo un usuario administrador puede realizar esta operación.");
+        }
         req.setAttribute(ATRIBUTO_SESION, sesion);
         return true;
     }

@@ -1,0 +1,137 @@
+<div class="pagina">
+  <app-encabezado />
+
+  <main class="contenido">
+    <a class="volver" routerLink="/busqueda"><app-icono nombre="volver" [tamano]="16" /> Volver a la búsqueda</a>
+
+    <div class="titulo">
+      <h1>Feriados</h1>
+      <p>Los feriados fijos sirven de plantilla para cada año. En un año se pueden trasladar a otro día sin cambiar la plantilla.</p>
+    </div>
+
+    @if (error(); as e) {
+      <div class="alerta-error" role="alert">
+        <app-icono nombre="alerta" [tamano]="20" />
+        <div><strong>{{ e.titulo }}</strong><p>{{ e.mensaje }}</p></div>
+      </div>
+    }
+
+    <div class="columnas">
+      <!-- Feriados del año -->
+      <section class="tarjeta" aria-labelledby="f-anio">
+        <div class="cabecera">
+          <h2 id="f-anio">Feriados del año</h2>
+          <div class="anio">
+            <button type="button" class="btn-icono" [disabled]="anio() <= anioMin" (click)="irA(anio() - 1)" aria-label="Año anterior">‹</button>
+            <input type="number" class="control" aria-label="Año" [min]="anioMin" [max]="anioMax" [value]="anio()" (change)="escribirAnio($event)" />
+            <button type="button" class="btn-icono" [disabled]="anio() >= anioMax" (click)="irA(anio() + 1)" aria-label="Año siguiente">›</button>
+          </div>
+          <button type="button" class="btn btn-secundario" (click)="abrir({ tipo: 'anual', feriado: null })">Agregar feriado</button>
+        </div>
+
+        @if (aviso(); as a) { <p class="aviso" role="status">{{ a }}</p> }
+
+        @if (!cargando() && !error() && faltantes()) {
+          <div class="generar">
+            <p>
+              @if (feriados().length) {
+                A {{ anio() }} le {{ faltantes() === 1 ? 'falta' : 'faltan' }} {{ plural(faltantes(), 'feriado', 'feriados') }} de la plantilla.
+              } @else {
+                {{ anio() }} todavía no tiene feriados.
+              }
+            </p>
+            <button type="button" class="btn btn-primario" [disabled]="ocupado()" (click)="generar()">
+              {{ feriados().length ? 'Agregar los que faltan' : 'Generar desde la plantilla' }}
+            </button>
+          </div>
+        }
+
+        @if (cargando()) {
+          <p class="vacio">Cargando…</p>
+        } @else if (feriados().length) {
+          <table>
+            <thead><tr><th>FECHA</th><th>FERIADO</th><th class="d"><span class="sr-only">Acciones</span></th></tr></thead>
+            <tbody>
+              @for (f of feriados(); track f.id) {
+                <tr>
+                  <td class="fecha"><strong>{{ dmy(f.fecha) }}</strong><span>{{ diaSemana(f.fecha) }}</span></td>
+                  <td>
+                    <strong>{{ f.nombre }}</strong>
+                    @if (f.trasladado) { <span class="chip">Trasladado · antes {{ dmy(f.fechaOriginal) }}</span> }
+                    @if (f.documento) { <span>{{ f.documento }}</span> }
+                  </td>
+                  <td class="d">
+                    <button type="button" class="btn-icono" (click)="abrir({ tipo: 'anual', feriado: f })"
+                            title="Editar o trasladar" [attr.aria-label]="'Editar o trasladar ' + f.nombre + ' del ' + dmy(f.fecha)"><app-icono nombre="editar" [tamano]="16" /></button>
+                    <button type="button" class="btn-icono" (click)="abrir({ tipo: 'eliminar-anual', feriado: f })"
+                            title="Eliminar" [attr.aria-label]="'Eliminar ' + f.nombre + ' del ' + dmy(f.fecha)"><app-icono nombre="eliminar" [tamano]="16" /></button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+      </section>
+
+      <!-- Plantilla -->
+      <section class="tarjeta" aria-labelledby="f-fijos">
+        <div class="cabecera">
+          <h2 id="f-fijos">Feriados fijos (plantilla)</h2>
+          <button type="button" class="btn btn-secundario" (click)="abrir({ tipo: 'fijo', feriado: null })">Agregar</button>
+        </div>
+        <p class="nota">Los cambios aquí no modifican los años ya generados.</p>
+        @if (fijos().length) {
+          <table>
+            <tbody>
+              @for (f of fijos(); track f.id) {
+                <tr>
+                  <td><strong>{{ f.nombre }}</strong><span>{{ diaMes(f) }}</span></td>
+                  <td class="d">
+                    <button type="button" class="btn-icono" (click)="abrir({ tipo: 'fijo', feriado: f })"
+                            title="Editar" [attr.aria-label]="'Editar en la plantilla ' + f.nombre + ', ' + diaMes(f)"><app-icono nombre="editar" [tamano]="16" /></button>
+                    <button type="button" class="btn-icono" (click)="abrir({ tipo: 'eliminar-fijo', feriado: f })"
+                            title="Eliminar" [attr.aria-label]="'Eliminar de la plantilla ' + f.nombre + ', ' + diaMes(f)"><app-icono nombre="eliminar" [tamano]="16" /></button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        } @else if (!cargando()) {
+          <p class="vacio">La plantilla está vacía.</p>
+        }
+      </section>
+    </div>
+  </main>
+
+  <app-pie />
+</div>
+
+@if (modal(); as m) {
+  @switch (m.tipo) {
+    @case ('anual') {
+      <app-modal-feriado [feriado]="m.feriado" [anio]="anio()" (cerrar)="cerrar()" (guardado)="guardadoAnual($event)" />
+    }
+    @case ('fijo') {
+      <app-modal-feriado-fijo [feriado]="m.feriado" (cerrar)="cerrar()" (guardado)="guardado()" />
+    }
+    @default {
+      <app-modal [ancho]="440" etiqueta="Eliminar feriado" (cerrar)="cerrar()">
+        <div class="confirmar">
+          <h2>¿Eliminar este feriado?</h2>
+          @if (m.tipo === 'eliminar-anual') {
+            <p>Se eliminará «{{ m.feriado.nombre }}» del {{ dmy(m.feriado.fecha) }}, solo en {{ m.feriado.anio }}.</p>
+          } @else {
+            <p>Se eliminará «{{ m.feriado.nombre }}» ({{ diaMes(m.feriado) }}) de la plantilla. Los años ya generados no cambian.</p>
+          }
+          @if (errorEliminar(); as e) {
+            <div class="alerta-error" role="alert"><app-icono nombre="alerta" [tamano]="20" /><div><strong>{{ e.titulo }}</strong><p>{{ e.mensaje }}</p></div></div>
+          }
+          <div class="acciones">
+            <button type="button" class="btn btn-secundario" (click)="cerrar()">Cancelar</button>
+            <button type="button" class="btn btn-peligro" [disabled]="ocupado()" (click)="eliminar()">{{ ocupado() ? 'Eliminando…' : 'Eliminar' }}</button>
+          </div>
+        </div>
+      </app-modal>
+    }
+  }
+}
