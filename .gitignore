@@ -5,3 +5,5 @@ frontend/.angular/
 .claude/settings.local.json
 # Excel de RR. HH.: contiene datos personales
 *.xlsx
+# Contraseñas de producción
+.env

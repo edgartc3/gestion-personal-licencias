@@ -21,7 +21,8 @@ USING (VALUES
  ( 7, 'CAPACITACION',         N'Licencia por capacitación',          N'Capacitación',          '#2E8B57',  7),
  ( 8, 'MISION_OFICIAL',       N'Viaje por misión oficial',           N'Misión oficial',        '#3A97AB',  8),
  ( 9, 'COMPENSACION',         N'Compensación de horas extras',       N'Compensación HE',       '#6B7A2A',  9),
- (10, 'OTROS',                N'Otros',                              N'Otros',                 '#8A96A3', 10)
+ (10, 'OTROS',                N'Otros',                              N'Otros',                 '#8A96A3', 10),
+ (11, 'SIN_GOCE_HABER',       N'Licencia sin goce de haberes',       N'Sin goce de haberes',   '#8B5E3C', 11)
 ) AS s (id, codigo, nombre, nombre_corto, color, orden)
 ON t.id = s.id
 WHEN MATCHED THEN UPDATE SET codigo = s.codigo, nombre = s.nombre, nombre_corto = s.nombre_corto, color = s.color, orden = s.orden

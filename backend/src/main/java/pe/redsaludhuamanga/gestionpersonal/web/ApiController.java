@@ -12,7 +12,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import pe.redsaludhuamanga.gestionpersonal.auth.AuthInterceptor;
 import pe.redsaludhuamanga.gestionpersonal.auth.AuthService;
+import pe.redsaludhuamanga.gestionpersonal.auth.SoloAdmin;
 import pe.redsaludhuamanga.gestionpersonal.repository.TipoRegistroRepository;
+import pe.redsaludhuamanga.gestionpersonal.service.AdelantoService;
 import pe.redsaludhuamanga.gestionpersonal.service.KardexService;
 import pe.redsaludhuamanga.gestionpersonal.service.RegistroService;
 import pe.redsaludhuamanga.gestionpersonal.service.ReporteService;
@@ -31,15 +33,17 @@ public class ApiController {
     private final AuthService auth;
     private final TrabajadorService trabajadores;
     private final RegistroService registros;
+    private final AdelantoService adelantos;
     private final TipoRegistroRepository tipos;
     private final ReporteService reportes;
     private final KardexService kardex;
 
     public ApiController(AuthService auth, TrabajadorService trabajadores, RegistroService registros,
-                         TipoRegistroRepository tipos, ReporteService reportes, KardexService kardex) {
+                         AdelantoService adelantos, TipoRegistroRepository tipos, ReporteService reportes, KardexService kardex) {
         this.auth = auth;
         this.trabajadores = trabajadores;
         this.registros = registros;
+        this.adelantos = adelantos;
         this.tipos = tipos;
         this.reportes = reportes;
         this.kardex = kardex;
@@ -82,6 +86,44 @@ public class ApiController {
     @GetMapping("/trabajadores/{id}/vacaciones")
     public List<VacacionPendienteDto> vacaciones(@PathVariable Integer id) {
         return trabajadores.pendientes(id, LocalDate.now().getYear());
+    }
+
+    /** Años, desde el de ingreso (mínimo 2024) hasta el anterior al actual, sin vacaciones ganadas registradas. */
+    @GetMapping("/trabajadores/{id}/vacaciones/faltantes")
+    public List<Integer> vacacionesFaltantes(@PathVariable Integer id) {
+        return trabajadores.aniosSinVacaciones(id);
+    }
+
+    /** Corrige las vacaciones ganadas ya registradas de un año. */
+    @PutMapping("/trabajadores/{id}/vacaciones")
+    @SoloAdmin
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void corregirVacaciones(@PathVariable Integer id, @Valid @RequestBody VacacionGanadaRequest req) {
+        trabajadores.corregirVacaciones(id, req);
+    }
+
+    /** Días ganados estimados del año pedido o, sin año, de cada uno que falta registrar: referencia para ingresar los reales. */
+    @GetMapping("/trabajadores/{id}/vacaciones/estimados")
+    @SoloAdmin
+    public List<EstimadoAnualDto> estimados(@PathVariable Integer id, @RequestParam(required = false) Integer anio) {
+        return anio == null ? adelantos.estimadosFaltantes(id) : List.of(adelantos.estimadoDelAnio(id, anio));
+    }
+
+    /** Estimado y días que se pueden adelantar del año de esa fecha. registroId: registro que se está editando. */
+    @GetMapping("/trabajadores/{id}/vacaciones/adelanto")
+    public AdelantoDto adelanto(@PathVariable Integer id,
+                                @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
+                                @RequestParam(required = false) Integer registroId) {
+        return adelantos.calcular(id, desde, registroId);
+    }
+
+    /** Registra las vacaciones ganadas de uno o más años y devuelve los que siguen faltando. */
+    @PostMapping("/trabajadores/{id}/vacaciones")
+    @SoloAdmin
+    @ResponseStatus(HttpStatus.CREATED)
+    public List<Integer> registrarVacaciones(@PathVariable Integer id, @Valid @RequestBody VacacionesGanadasRequest req,
+                                             @RequestAttribute(AuthInterceptor.ATRIBUTO_SESION) AuthService.Sesion sesion) {
+        return trabajadores.registrarVacaciones(id, req, sesion.usuarioId());
     }
 
     @GetMapping("/trabajadores/{id}/registros")
@@ -148,8 +190,9 @@ public class ApiController {
     }
 
     @PutMapping("/registros/{id}")
-    public RegistroDto actualizar(@PathVariable Integer id, @Valid @RequestBody RegistroRequest req) {
-        return registros.actualizar(id, req);
+    public RegistroDto actualizar(@PathVariable Integer id, @Valid @RequestBody RegistroRequest req,
+                                  @RequestAttribute(AuthInterceptor.ATRIBUTO_SESION) AuthService.Sesion sesion) {
+        return registros.actualizar(id, req, sesion.usuarioId());
     }
 
     @DeleteMapping("/registros/{id}")

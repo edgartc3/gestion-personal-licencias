@@ -121,7 +121,34 @@ CREATE TABLE dbo.trabajador (
     condicion_laboral_id  INT           NOT NULL CONSTRAINT fk_trabajador_condicion REFERENCES dbo.condicion_laboral(id),
     establecimiento_id    INT           NOT NULL CONSTRAINT fk_trabajador_establecimiento REFERENCES dbo.establecimiento(id),
     regimen_laboral       NVARCHAR(30)  NOT NULL,          -- p. ej. Regimen 276
-    activo                BIT           NOT NULL CONSTRAINT df_trabajador_activo DEFAULT (1)
+    activo                BIT           NOT NULL CONSTRAINT df_trabajador_activo DEFAULT (1),
+    fecha_inicio          DATE          NULL,              -- inicio de labores (NULL = no se conoce)
+    fecha_fin             DATE          NULL,              -- fin de labores (NULL = sigue laborando)
+    CONSTRAINT ck_trabajador_labores CHECK (fecha_fin >= fecha_inicio)
+);
+GO
+
+/* Bases creadas antes: se agregan las fechas de inicio y fin de labores. */
+IF COL_LENGTH(N'dbo.trabajador', N'fecha_inicio') IS NULL
+    ALTER TABLE dbo.trabajador ADD fecha_inicio DATE NULL, fecha_fin DATE NULL,
+        CONSTRAINT ck_trabajador_labores CHECK (fecha_fin >= fecha_inicio);
+GO
+
+/* ---------- Periodos de labores anteriores ----------
+   El periodo actual (o el último) está en trabajador; al registrar un reingreso, sus datos laborales pasan aquí
+   y en trabajador quedan los nuevos, que pueden ser de otro establecimiento. */
+IF OBJECT_ID(N'dbo.periodo_laboral', N'U') IS NULL
+CREATE TABLE dbo.periodo_laboral (
+    id                    INT IDENTITY(1,1) CONSTRAINT pk_periodo_laboral PRIMARY KEY,
+    trabajador_id         INT           NOT NULL CONSTRAINT fk_periodo_trabajador REFERENCES dbo.trabajador(id),
+    establecimiento_id    INT           NOT NULL CONSTRAINT fk_periodo_establecimiento REFERENCES dbo.establecimiento(id),
+    cargo_id              INT           NOT NULL CONSTRAINT fk_periodo_cargo REFERENCES dbo.cargo(id),
+    condicion_laboral_id  INT           NOT NULL CONSTRAINT fk_periodo_condicion REFERENCES dbo.condicion_laboral(id),
+    regimen_laboral       NVARCHAR(30)  NOT NULL,
+    fecha_inicio          DATE          NULL,              -- NULL = no se conoce
+    fecha_fin             DATE          NOT NULL,
+    CONSTRAINT ck_periodo_fechas CHECK (fecha_fin >= fecha_inicio),
+    CONSTRAINT uq_periodo_fin UNIQUE (trabajador_id, fecha_fin)
 );
 GO
 
@@ -194,13 +221,14 @@ END
 GO
 
 /* ---------- Vacaciones ganadas (días de vacaciones generados por periodo) ----------
-   estado: 0 = inactivo, 1 = activo, 2 = usado */
+   estado: 0 = inactivo, 1 = activo, 2 = usado, 3 = adelanto
+   dias es NULL solo en un adelanto: el administrador lo ingresa al año siguiente, al registrar las ganadas. */
 IF OBJECT_ID(N'dbo.vacacion', N'U') IS NULL
 CREATE TABLE dbo.vacacion (
     id              INT IDENTITY(1,1) CONSTRAINT pk_vacacion PRIMARY KEY,
     trabajador_id   INT           NOT NULL CONSTRAINT fk_vacacion_trabajador REFERENCES dbo.trabajador(id),
     anio            SMALLINT      NOT NULL,           -- año al que corresponden los días de vacaciones
-    dias            INT           NOT NULL,
+    dias            INT           NULL,               -- NULL solo si estado = 3 (adelanto)
     estado          TINYINT       NOT NULL CONSTRAINT df_vacacion_estado DEFAULT (1),
     periodo_desde   DATE          NOT NULL,           -- inicio del año de servicio que genera el derecho
     periodo_hasta   DATE          NOT NULL,           -- fin del año de servicio
@@ -211,10 +239,34 @@ CREATE TABLE dbo.vacacion (
     modificado_en   DATETIME2(0)  NULL,
     CONSTRAINT ck_vacacion_anio    CHECK (anio BETWEEN 1990 AND 2100),
     CONSTRAINT ck_vacacion_dias    CHECK (dias > 0),
-    CONSTRAINT ck_vacacion_estado  CHECK (estado IN (0, 1, 2)),
+    CONSTRAINT ck_vacacion_estado  CHECK (estado IN (0, 1, 2, 3)),  -- inactivo, activo, usado, adelanto
+    CONSTRAINT ck_vacacion_adelanto CHECK ((estado = 3 AND dias IS NULL) OR (estado <> 3 AND dias IS NOT NULL)),
     CONSTRAINT ck_vacacion_periodo CHECK (periodo_hasta >= periodo_desde),
     CONSTRAINT uq_vacacion_anio UNIQUE (trabajador_id, anio)
 );
+GO
+
+/* Bases creadas antes: se agrega el estado 3 (adelanto: año en curso, aún sin vacaciones ganadas registradas). */
+IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = N'ck_vacacion_estado' AND definition LIKE N'%(3)%')
+BEGIN
+    ALTER TABLE dbo.vacacion DROP CONSTRAINT ck_vacacion_estado;
+    ALTER TABLE dbo.vacacion ADD CONSTRAINT ck_vacacion_estado CHECK (estado IN (0, 1, 2, 3));
+END
+GO
+
+/* Bases creadas antes: dias pasa a admitir NULL y se vacía en los adelantos ya registrados (guardaban el estimado). */
+IF OBJECT_ID(N'dbo.ck_vacacion_adelanto', N'C') IS NULL
+BEGIN
+    SET XACT_ABORT ON;
+    BEGIN TRANSACTION;
+    ALTER TABLE dbo.vacacion DROP CONSTRAINT ck_vacacion_dias;
+    ALTER TABLE dbo.vacacion ALTER COLUMN dias INT NULL;
+    ALTER TABLE dbo.vacacion ADD CONSTRAINT ck_vacacion_dias CHECK (dias > 0);
+    UPDATE dbo.vacacion SET dias = NULL WHERE estado = 3;
+    ALTER TABLE dbo.vacacion ADD CONSTRAINT ck_vacacion_adelanto
+        CHECK ((estado = 3 AND dias IS NULL) OR (estado <> 3 AND dias IS NOT NULL));
+    COMMIT;
+END
 GO
 
 /* ---------- Uso de vacaciones (de qué año se descuentan los días de cada registro de vacaciones) ----------
@@ -233,6 +285,24 @@ GO
 
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_vacacion_uso_vacacion')
     CREATE INDEX ix_vacacion_uso_vacacion ON dbo.vacacion_uso (vacacion_id);
+GO
+
+/* ---------- Ejecuciones de los jobs ----------
+   Una fila por job y año. El backend repite el job hasta que su fila quede en CORRECTO. */
+IF OBJECT_ID(N'dbo.job_ejecucion', N'U') IS NULL
+CREATE TABLE dbo.job_ejecucion (
+    id              INT IDENTITY(1,1) CONSTRAINT pk_job_ejecucion PRIMARY KEY,
+    job             VARCHAR(50)   NOT NULL,
+    anio            SMALLINT      NOT NULL,           -- año de las vacaciones ganadas
+    estado          VARCHAR(10)   NOT NULL,
+    intentos        INT           NOT NULL,
+    registrados     INT           NOT NULL,           -- trabajadores a los que se les puso los días
+    omitidos        INT           NOT NULL,           -- activos que ya los tenían o que no ganaron ninguno
+    mensaje         NVARCHAR(500) NULL,               -- error del último intento
+    ejecutado_en    DATETIME2(0)  NOT NULL,           -- último intento
+    CONSTRAINT ck_job_ejecucion_estado CHECK (estado IN ('CORRECTO', 'ERROR')),
+    CONSTRAINT uq_job_ejecucion UNIQUE (job, anio)
+);
 GO
 
 /* ---------- Feriados fijos (plantilla: se repiten cada año en el mismo día y mes) ---------- */

@@ -23,6 +23,14 @@ public interface VacacionUsoRepository extends JpaRepository<VacacionUso, Intege
             """)
     List<Usados> usadosPorVacacion(@Param("trabajadorId") Integer trabajadorId);
 
+    /** Usos de las vacaciones de un año, con su registro. */
+    @Query("""
+            select u from VacacionUso u join fetch u.registro r
+            where u.vacacion.trabajador.id = :trabajadorId and u.vacacion.anio = :anio
+            order by r.fechaDesde
+            """)
+    List<VacacionUso> delAnio(@Param("trabajadorId") Integer trabajadorId, @Param("anio") short anio);
+
     /** Días usados de unas vacaciones ganadas, sin contar un registro (el que se edita) si se indica. */
     @Query("""
             select coalesce(sum(u.dias), 0) from VacacionUso u

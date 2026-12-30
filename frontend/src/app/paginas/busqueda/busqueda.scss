@@ -1,7 +1,7 @@
 .pagina { min-height: 100vh; display: flex; flex-direction: column; }
 .contenido { flex: 1; width: 100%; max-width: 1180px; margin: 0 auto; padding: 40px; display: flex; flex-direction: column; gap: 24px; }
 
-.titulo {
+.titulo { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap;
   h1 { font-size: 26px; font-weight: 700; }
   p { color: var(--text-muted); margin-top: 6px; }
 }
@@ -28,12 +28,17 @@
     text-align: left; padding: 10px 24px; }
   td { padding: 12px 24px; border-top: 1px solid var(--border-soft); vertical-align: middle; }
   tbody tr { cursor: pointer; &:hover { background: #fafbfc; } }
+  tbody tr.inactivo { cursor: default; strong { color: var(--text-muted); } }
+  em { margin-left: 6px; padding: 2px 8px; border-radius: 10px; background: var(--border-soft); font-size: 11px; font-style: normal; }
   .n { width: 72px; color: var(--text-muted); font-weight: 500; }
-  .d { width: 120px; text-align: right; }
+  .d { width: 136px; text-align: right; white-space: nowrap; }
   td strong { display: block; font-weight: 600; }
   td span { display: block; font-size: 12px; color: var(--text-muted); margin-top: 2px; }
-  .ver { display: inline-flex; width: 36px; height: 36px; border-radius: 8px; align-items: center; justify-content: center;
+  .d .ver + .ver { margin-left: 8px; }
+  .ver { border: 0; padding: 0; display: inline-flex; width: 36px; height: 36px; border-radius: 8px; align-items: center; justify-content: center;
     background: var(--primary-50); color: var(--primary-700); &:hover { background: var(--primary-100); } }
+  .reingreso { height: 36px; margin-right: 8px; padding: 0 12px; vertical-align: top; border: 1px solid var(--border); border-radius: 8px;
+    background: #fff; color: var(--primary-700); font-size: 13px; font-weight: 600; &:hover { background: var(--primary-50); } }
   .vacio { padding: 8px 24px 24px; color: var(--text-muted); }
 }
 

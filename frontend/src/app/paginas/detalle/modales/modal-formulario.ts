@@ -1,8 +1,8 @@
 import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiService, aErrorApi } from '../../../core/api';
-import { desdeIso, diasEntre, diasHabilesEntre, dmy, esFinDeSemana } from '../../../core/fechas';
-import { CODIGO_VACACIONES, ErrorApi, Registro, RegistroRequest, TipoRegistro, Trabajador, saldoVacacion } from '../../../core/modelos';
+import { desdeIso, diasEntre, dmy } from '../../../core/fechas';
+import { Adelanto, CODIGO_VACACIONES, ErrorApi, Registro, RegistroRequest, TipoRegistro, Trabajador, laboraba, saldoVacacion } from '../../../core/modelos';
 import { Icono } from '../../../compartido/iconos';
 import { ModalBase } from './modal-base';
 
@@ -41,23 +41,33 @@ import { ModalBase } from './modal-base';
                   <option [ngValue]="null">{{ cargandoSaldos() ? 'Cargando…' : 'Sin vacaciones pendientes' }}</option>
                 }
                 @for (v of saldos(); track v.anio) {
-                  <option [ngValue]="v.anio">{{ v.anio }} – {{ v.dias }} {{ v.dias === 1 ? 'día pendiente' : 'días pendientes' }}</option>
+                  <option [ngValue]="v.anio">{{ v.anio }}{{ v.adelanto ? ' (adelanto)' : '' }} – {{ v.dias }}
+                    {{ v.dias === 1 ? 'día' : 'días' }} {{ v.adelanto ? 'para adelantar' : v.dias === 1 ? 'pendiente' : 'pendientes' }}</option>
                 }
               </select>
+              @if (adelanto(); as a) {
+                <div class="estimado">
+                  <strong>Estimado de vacaciones {{ a.anio }} · {{ trabajador().regimenLaboral }}</strong>
+                  <p>Generados antes del {{ dmy(desde()) }}: <b>{{ a.estimado }}</b> · Ya adelantados: <b>{{ a.usados }}</b> ·
+                    Puede adelantar: <b>{{ a.disponibles }}</b></p>
+                  <p>Al 31/12/{{ a.anio }} serían {{ a.proyeccion }} días. Se generan 30 días por año (2.5 por mes) según el
+                    D. Leg. 1405; no cuentan faltas, licencias sin goce ni enfermedad que pase de 60 días.</p>
+                </div>
+              }
             </div>
           }
 
           <div class="fechas">
             <div class="campo">
               <label for="desde">Desde</label>
-              <input id="desde" name="desde" type="date" class="control" [ngModel]="desde()" (ngModelChange)="cambiarDesde($event)" required />
+              <input id="desde" name="desde" type="date" class="control" [min]="trabajador().periodosAnteriores.length ? null : trabajador().fechaInicio" [ngModel]="desde()" (ngModelChange)="cambiarDesde($event)" required />
             </div>
             <div class="campo">
               <label for="hasta">Hasta</label>
               <input id="hasta" name="hasta" type="date" class="control" [min]="desde()" [ngModel]="hasta()" (ngModelChange)="hasta.set($event)" required />
             </div>
           </div>
-          <p class="total">Total: {{ dias() }} {{ dias() === 1 ? 'día' : 'días' }} {{ tipoId == null || esVacaciones() ? 'calendario' : 'de lunes a viernes' }}</p>
+          <p class="total">Total: {{ dias() }} {{ dias() === 1 ? 'día' : 'días' }} calendario</p>
 
           <div class="campo">
             <label for="doc">Documento de sustento <span class="opcional">(opcional)</span></label>
@@ -87,6 +97,9 @@ import { ModalBase } from './modal-base';
     .campos { display: flex; flex-direction: column; gap: 16px; padding: 12px 24px 0; }
     .fechas { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
     .total { font-size: 12px; color: var(--text-muted); margin-top: -6px; }
+    .estimado { padding: 10px 14px; border-radius: var(--radius-control); background: var(--primary-50); font-size: 12px; line-height: 18px; }
+    .estimado p { color: var(--text-muted); }
+    .estimado b { color: var(--text-primary); }
     .opcional { font-weight: 400; color: var(--text-muted); }
     .acciones { display: flex; justify-content: flex-end; gap: 12px; padding: 24px 24px 0; }
     @media (max-width: 520px) { .fechas { grid-template-columns: 1fr; } }
@@ -110,22 +123,23 @@ export class ModalFormulario implements OnInit {
   protected documento = '';
   protected readonly desde = signal('');
   protected readonly hasta = signal('');
-  /** Vacaciones cuentan días calendario; los demás tipos, solo de lunes a viernes. */
   protected esVacaciones(): boolean {
     return this.tipos().find((t) => t.id === this.tipoId)?.codigo === CODIGO_VACACIONES;
   }
 
   protected dias(): number {
-    return this.tipoId == null || this.esVacaciones()
-      ? diasEntre(this.desde(), this.hasta())
-      : diasHabilesEntre(this.desde(), this.hasta());
+    return diasEntre(this.desde(), this.hasta());
   }
-  /** Años con días de vacaciones pendientes, del más antiguo al más reciente. */
-  protected readonly saldos = signal<{ anio: number; dias: number }[]>([]);
+
+  /** Años con días de vacaciones pendientes, del más antiguo al más reciente; si no hay, el adelanto del año en curso. */
+  protected readonly saldos = signal<{ anio: number; dias: number; adelanto?: boolean }[]>([]);
+  /** Estimado del año en curso; null si aún quedan vacaciones de años anteriores. */
+  protected readonly adelanto = signal<Adelanto | null>(null);
+  protected readonly dmy = dmy;
   protected readonly cargandoSaldos = signal(false);
   protected readonly anioVacaciones = signal<number | null>(null);
-  /** Año de uso (el de la fecha desde) al que corresponden los saldos cargados o en carga. */
-  private anioSaldos: number | null = null;
+  /** Fecha desde a la que corresponden los saldos cargados o en carga. */
+  private fechaSaldos: string | null = null;
 
   protected readonly guardando = signal(false);
   protected readonly error = signal<ErrorApi | null>(null);
@@ -151,36 +165,45 @@ export class ModalFormulario implements OnInit {
     void this.cargarSaldos();
   }
 
-  /** Los años que se pueden usar dependen del año de la fecha desde. */
+  /** Los años que se pueden usar y lo que se puede adelantar dependen de la fecha desde. */
   private async cargarSaldos(): Promise<void> {
     if (!this.esVacaciones() || !this.desde()) return;
-    const anio = desdeIso(this.desde()).getFullYear();
+    const fecha = this.desde();
+    const anio = desdeIso(fecha).getFullYear();
     // Mientras se teclea la fecha, el año pasa por valores incompletos (p. ej. 0002)
-    if (anio < 1990 || anio === this.anioSaldos) return;
-    this.anioSaldos = anio;
+    if (anio < 1990 || fecha === this.fechaSaldos) return;
+    this.fechaSaldos = fecha;
+    const elegido = this.anioVacaciones() ?? this.registro()?.anioVacaciones ?? null;
     this.saldos.set([]);
+    this.adelanto.set(null);
     this.anioVacaciones.set(null);
     this.cargandoSaldos.set(true);
     try {
-      const { vacaciones } = await this.api.resumen(this.trabajador().id, anio, 1);
-      if (this.anioSaldos !== anio) return; // la fecha cambió a otro año mientras se cargaba
+      const id = this.trabajador().id;
+      const [{ vacaciones }, adelanto] = await Promise.all([this.api.resumen(id, anio, 1), this.api.adelanto(id, fecha, this.registro()?.id)]);
+      if (this.fechaSaldos !== fecha) return; // la fecha cambió mientras se cargaba
       // Al editar, los días del propio registro vuelven a estar disponibles en su año
       const r = this.registro();
       const propio = r?.anioVacaciones ?? null;
       const porAnio = new Map(vacaciones.pendientes.map((v) => [v.anio, saldoVacacion(v)]));
       if (r && propio != null && propio < anio) porAnio.set(propio, (porAnio.get(propio) ?? 0) + r.dias);
-      const saldos = [...porAnio]
+      const saldos: { anio: number; dias: number; adelanto?: boolean }[] = [...porAnio]
         .map(([a, dias]) => ({ anio: a, dias }))
         .filter((v) => v.dias > 0)
         .sort((a, b) => a.anio - b.anio);
+      // Sin vacaciones pendientes se pueden adelantar las del año en curso
+      if (!adelanto.tienePendientes || propio === anio) {
+        this.adelanto.set(adelanto);
+        if (adelanto.disponibles > 0) saldos.push({ anio, dias: adelanto.disponibles, adelanto: true });
+      }
       this.saldos.set(saldos);
-      this.anioVacaciones.set((saldos.find((v) => v.anio === propio) ?? saldos[0])?.anio ?? null);
+      this.anioVacaciones.set((saldos.find((v) => v.anio === elegido) ?? saldos[0])?.anio ?? null);
     } catch (e) {
-      if (this.anioSaldos !== anio) return;
-      this.anioSaldos = null; // permite reintentar
+      if (this.fechaSaldos !== fecha) return;
+      this.fechaSaldos = null; // permite reintentar
       this.error.set(aErrorApi(e));
     } finally {
-      if (this.anioSaldos === anio || this.anioSaldos === null) this.cargandoSaldos.set(false);
+      if (this.fechaSaldos === fecha || this.fechaSaldos === null) this.cargandoSaldos.set(false);
     }
   }
 
@@ -196,31 +219,23 @@ export class ModalFormulario implements OnInit {
     if (!this.desde() || !this.hasta()) return this.error.set({ titulo: 'Datos incompletos', mensaje: 'Ingrese las fechas desde y hasta.' });
     if (this.hasta() < this.desde()) return this.error.set({ titulo: 'Fechas no válidas', mensaje: 'La fecha hasta no puede ser anterior a la fecha desde.' });
 
+    const inicio = this.trabajador().fechaInicio;
+    if (inicio && !laboraba(this.trabajador(), this.desde())) {
+      return this.error.set({ titulo: 'Fecha no permitida', mensaje: `El trabajador ${this.trabajador().periodosAnteriores.length ? 'reingresó' : 'inició sus labores'} el ${dmy(inicio)} y no laboraba en la fecha desde.` });
+    }
+
     if (this.esVacaciones()) {
       if (this.cargandoSaldos()) return this.error.set({ titulo: 'Espere un momento', mensaje: 'Se están cargando los años con vacaciones pendientes.' });
       const saldo = this.saldos().find((v) => v.anio === this.anioVacaciones());
-      if (!saldo) return this.error.set({ titulo: 'Vacaciones no disponibles', mensaje: 'El trabajador no tiene vacaciones pendientes que se puedan usar en esas fechas.' });
+      if (!saldo) return this.error.set({ titulo: 'Vacaciones no disponibles', mensaje: 'El trabajador no tiene vacaciones pendientes ni días para adelantar en esas fechas.' });
       if (this.dias() > saldo.dias) {
         return this.error.set({
           titulo: 'Vacaciones no disponibles',
-          mensaje: `Al trabajador le ${saldo.dias === 1 ? 'queda 1 día' : `quedan ${saldo.dias} días`} de las vacaciones de ${saldo.anio} `
+          mensaje: saldo.adelanto
+            ? `Puede adelantar hasta ${saldo.dias} ${saldo.dias === 1 ? 'día' : 'días'} de las vacaciones de ${saldo.anio} y está solicitando ${this.dias()}.`
+            : `Al trabajador le ${saldo.dias === 1 ? 'queda 1 día' : `quedan ${saldo.dias} días`} de las vacaciones de ${saldo.anio} `
             + `y está solicitando ${this.dias()}. Ajuste las fechas o registre los demás días con otro año.`,
         });
-      }
-    }
-
-    // Salvo vacaciones, solo cuentan los días de lunes a viernes: no se empieza ni termina en fin de semana.
-    const tipo = this.tipos().find((t) => t.id === this.tipoId);
-    if (tipo && tipo.codigo !== CODIGO_VACACIONES) {
-      for (const [campo, f] of [['desde', this.desde()], ['hasta', this.hasta()]]) {
-        if (esFinDeSemana(f)) {
-          return this.error.set({
-            titulo: 'Día no permitido',
-            mensaje: `El tipo «${tipo.nombre}» se registra solo de lunes a viernes (los sábados y domingos no se cuentan). `
-              + `La fecha ${campo} ${dmy(f)} es ${desdeIso(f).getDay() === 6 ? 'sábado' : 'domingo'}; elija un día de lunes a viernes. `
-              + 'Solo las vacaciones pueden incluir fines de semana.',
-          });
-        }
       }
     }
 

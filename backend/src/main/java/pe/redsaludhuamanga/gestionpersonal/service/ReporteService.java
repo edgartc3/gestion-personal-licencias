@@ -167,7 +167,7 @@ public class ReporteService {
         }
         filaTotal(tabla, "Total", String.valueOf(totalRegs), String.valueOf(totalDias));
         doc.add(tabla);
-        doc.add(nota("Vacaciones: días calendario. Demás tipos: solo días de lunes a viernes. "
+        doc.add(nota("Días calendario, incluidos sábados y domingos. "
                 + "Se cuentan solo los días que caen dentro del periodo del reporte."));
     }
 

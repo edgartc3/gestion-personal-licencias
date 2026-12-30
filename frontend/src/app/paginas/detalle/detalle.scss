@@ -112,6 +112,8 @@
   &.ocupado:hover { background: transparent; }
   &.finde.ocupado:hover { background: #f7f8fa; }
   &.ocupado .evento { cursor: pointer; }
+  /* Antes del inicio de labores: deshabilitado */
+  &.sin-labores, &.sin-labores:hover { cursor: not-allowed; background: #eceff2; .dia { color: #a3adb7; } }
   /* Feriado: amarillo, color que no usa ningún tipo de registro. Va al final para ganar al fin de semana y al bloqueo */
   &.feriado, &.feriado.ocupado:hover { background: #fff3bf; box-shadow: inset 0 3px 0 #e0b000; }
   &.feriado:hover:not(.ocupado), &.feriado:focus-visible { background: #ffe996; }

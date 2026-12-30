@@ -3,9 +3,14 @@
 
   <main class="contenido">
     <div class="titulo">
-      <h1>Búsqueda de personal</h1>
-      <p>Busque al trabajador por DNI o por apellidos y nombres para ver sus licencias y vacaciones.</p>
-      @if (soloEstablecimiento(); as e) { <p>Solo se muestra el personal de su establecimiento: <strong>{{ e }}</strong>.</p> }
+      <div>
+        <h1>Búsqueda de personal</h1>
+        <p>Busque al trabajador por DNI o por apellidos y nombres para ver sus licencias y vacaciones.</p>
+        @if (soloEstablecimiento(); as e) { <p>Solo se muestra el personal de su establecimiento: <strong>{{ e }}</strong>.</p> }
+      </div>
+      @if (esAdmin()) {
+        <button type="button" class="btn btn-primario" (click)="ventana.set({ trabajador: null })">Nuevo trabajador</button>
+      }
     </div>
 
     <div class="tarjeta buscador" role="search">
@@ -40,16 +45,26 @@
         <h2>{{ resultados().length }} {{ resultados().length === 1 ? 'resultado' : 'resultados' }} para "{{ q }}"</h2>
         @if (resultados().length) {
           <table>
-            <thead><tr><th class="n">N°</th><th>APELLIDOS Y NOMBRES</th><th class="d">DETALLE</th></tr></thead>
+            <thead><tr><th class="n">N°</th><th>APELLIDOS Y NOMBRES</th><th class="d">{{ esAdmin() ? 'ACCIONES' : 'DETALLE' }}</th></tr></thead>
             <tbody>
               @for (t of resultados(); track t.id; let i = $index) {
-                <tr [routerLink]="['/trabajadores', t.id]" [queryParams]="{ q }">
+                <tr [class.inactivo]="!t.activo" [routerLink]="t.activo ? ['/trabajadores', t.id] : null" [queryParams]="{ q }">
                   <td class="n">{{ i + 1 }}</td>
-                  <td><strong>{{ t.nombreCompleto }}</strong><span>{{ t.tipoDocumento }} {{ t.dni }}</span></td>
+                  <td><strong>{{ t.nombreCompleto }}@if (!t.activo) { <em>Inactivo</em> }</strong><span>{{ t.tipoDocumento }} {{ t.dni }}</span></td>
                   <td class="d">
-                    <a class="ver" [routerLink]="['/trabajadores', t.id]" [queryParams]="{ q }" [attr.aria-label]="'Ver detalle de ' + t.nombreCompleto">
-                      <app-icono nombre="ver" />
-                    </a>
+                    @if (esAdmin()) {
+                      @if (!t.activo || t.fechaFin) {
+                        <button type="button" class="reingreso" (click)="editar($event, t, true)" [attr.aria-label]="'Registrar reingreso de ' + t.nombreCompleto">Reingreso</button>
+                      }
+                      <button type="button" class="ver" (click)="editar($event, t)" [attr.aria-label]="'Editar datos de ' + t.nombreCompleto" title="Editar datos">
+                        <app-icono nombre="editar" />
+                      </button>
+                    }
+                    @if (t.activo) {
+                      <a class="ver" [routerLink]="['/trabajadores', t.id]" [queryParams]="{ q }" [attr.aria-label]="'Ver detalle de ' + t.nombreCompleto">
+                        <app-icono nombre="ver" />
+                      </a>
+                    }
                   </td>
                 </tr>
               }
@@ -66,4 +81,12 @@
   </main>
 
   <app-pie />
+
+  @if (ventana(); as v) {
+    @if (v.reingreso && v.trabajador) {
+      <app-modal-reingreso [trabajador]="v.trabajador" (cerrar)="ventana.set(null)" (guardado)="alGuardar($event)" />
+    } @else {
+      <app-modal-trabajador [trabajador]="v.trabajador" (cerrar)="ventana.set(null)" (guardado)="alGuardar($event)" />
+    }
+  }
 </div>

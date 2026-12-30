@@ -68,6 +68,72 @@ export interface Trabajador {
   establecimiento: string;
   regimenLaboral: string;
   iniciales: string;
+  /** Inicio de labores, yyyy-MM-dd (null = no se conoce). */
+  fechaInicio: string | null;
+  /** Fin de labores, yyyy-MM-dd (null = sigue laborando). */
+  fechaFin: string | null;
+  /** Un inactivo solo aparece en la búsqueda del administrador y no se puede ver su detalle. */
+  activo: boolean;
+  /** Periodos terminados antes de un reingreso, del más reciente al más antiguo (vacío en las listas). */
+  periodosAnteriores: PeriodoLaboral[];
+}
+
+export interface PeriodoLaboral {
+  establecimiento: string;
+  cargo: string;
+  regimenLaboral: string;
+  fechaInicio: string | null;
+  fechaFin: string;
+}
+
+/** Si el trabajador laboraba en esa fecha: desde el inicio del periodo actual o dentro de uno anterior. */
+export function laboraba(t: Trabajador, fecha: string): boolean {
+  return !t.fechaInicio || fecha >= t.fechaInicio
+    || t.periodosAnteriores.some((p) => (!p.fechaInicio || fecha >= p.fechaInicio) && fecha <= p.fechaFin);
+}
+
+/** Fin del periodo que se cierra y datos laborales del nuevo. */
+export interface ReingresoRequest {
+  finAnterior: string;
+  fechaInicio: string;
+  establecimientoId: number;
+  cargoId: number;
+  condicionLaboralId: number;
+  regimenLaboral: string;
+}
+
+export interface Opcion {
+  id: number;
+  nombre: string;
+}
+
+/** Opciones de las listas para crear o editar un trabajador. */
+export interface Catalogos {
+  tiposDocumento: Opcion[];
+  generos: Opcion[];
+  profesiones: Opcion[];
+  cargos: Opcion[];
+  condiciones: Opcion[];
+  establecimientos: Opcion[];
+  regimenes: string[];
+}
+
+/** Datos personales y laborales de un trabajador (solo administradores). */
+export interface TrabajadorDatos {
+  tipoDocumentoId: number | null;
+  dni: string;
+  apellidoPaterno: string;
+  apellidoMaterno: string | null;
+  nombres: string;
+  generoId: number | null;
+  profesionId: number | null;
+  cargoId: number | null;
+  condicionLaboralId: number | null;
+  establecimientoId: number | null;
+  regimenLaboral: string | null;
+  fechaInicio: string | null;
+  fechaFin: string | null;
+  activo: boolean;
 }
 
 export interface Registro {
@@ -111,6 +177,36 @@ export interface VacacionPendiente {
   usados: number;
   /** yyyy-MM-dd */
   fechaRegistro: string;
+  documento: string | null;
+}
+
+/** Adelanto de vacaciones del año en curso. */
+export interface Adelanto {
+  anio: number;
+  /** Días generados hasta el día anterior al inicio de las vacaciones. */
+  estimado: number;
+  /** Días que se habrán generado al 31 de diciembre. */
+  proyeccion: number;
+  /** Días ya adelantados. */
+  usados: number;
+  disponibles: number;
+  /** Quedan días de años anteriores: no se puede adelantar. */
+  tienePendientes: boolean;
+}
+
+/** Referencia para registrar las vacaciones ganadas de un año que falta. */
+export interface EstimadoAnual {
+  anio: number;
+  estimado: number;
+  /** Días de ese año que ya se tomaron por adelantado. */
+  adelantados: number;
+}
+
+/** Vacaciones ganadas de un año que registra el administrador. */
+export interface VacacionGanadaRequest {
+  anio: number;
+  dias: number;
+  documento: string | null;
 }
 
 /** Días que quedan de las vacaciones de un año. */

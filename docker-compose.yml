@@ -1,0 +1,37 @@
+# Producción: docker compose up -d --build
+# La base de datos no va en contenedor: es el SQL Server instalado en el servidor (ver .env).
+name: gestion-personal
+
+x-comun: &comun
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "5" }
+
+services:
+  # Una sola instancia: las sesiones están en memoria y el job del 1 de enero no admite varias copias.
+  # No publica su puerto; solo se llega a él a través de "web".
+  backend:
+    <<: *comun
+    build: ./backend
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      TZ: America/Lima
+      JAVA_TOOL_OPTIONS: "-Duser.timezone=America/Lima -XX:MaxRAMPercentage=75"
+      DB_HOST: ${DB_HOST:?Falta DB_HOST en .env}
+      DB_PORT: ${DB_PORT:-1433}
+      DB_NAME: ${DB_NAME:-GestionPersonal}
+      DB_USER: ${DB_USER:?Falta DB_USER en .env}
+      DB_PASSWORD: ${DB_PASSWORD:?Falta DB_PASSWORD en .env}
+      APP_ORIGEN: ${APP_ORIGEN:?Falta APP_ORIGEN en .env}
+    mem_limit: 1g
+
+  web:
+    <<: *comun
+    build: ./frontend
+    environment:
+      TZ: America/Lima
+    ports:
+      - "${WEB_PORT:-80}:80"
+    depends_on:
+      - backend

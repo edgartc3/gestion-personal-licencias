@@ -1,13 +1,15 @@
 import { Component, ElementRef, computed, effect, inject, input, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ApiService, aErrorApi } from '../../core/api';
-import { MESES, desdeIso, iso, nombreMes } from '../../core/fechas';
-import { CODIGO_VACACIONES, ErrorApi, Feriado, Registro, Resumen, ResumenTipo, TipoRegistro, Trabajador, totalPendientes } from '../../core/modelos';
+import { AuthService } from '../../core/auth';
+import { MESES, desdeIso, dmy, iso, nombreMes } from '../../core/fechas';
+import { CODIGO_VACACIONES, ErrorApi, Feriado, Registro, Resumen, ResumenTipo, TipoRegistro, Trabajador, VacacionPendiente, laboraba, totalPendientes } from '../../core/modelos';
 import { Encabezado } from '../../compartido/encabezado';
 import { Icono } from '../../compartido/iconos';
 import { Pie } from '../../compartido/pie';
 import { ModalEliminar } from './modales/modal-eliminar';
 import { ModalFormulario } from './modales/modal-formulario';
+import { ModalGanadas } from './modales/modal-ganadas';
 import { ModalLista } from './modales/modal-lista';
 import { ModalPendientes } from './modales/modal-pendientes';
 import { ModalRegistro } from './modales/modal-registro';
@@ -22,12 +24,16 @@ interface Celda {
   /** Feriado de ese día (solo en los días del mes visible). */
   feriado: Feriado | null;
   eventos: Registro[];
+  /** Anterior al inicio de labores del trabajador: no admite registros. */
+  sinLabores: boolean;
 }
 
 /** Ventana abierta en este momento (solo una a la vez). */
 type Ventana =
   | { tipo: 'lista'; panel: ResumenTipo }
   | { tipo: 'pendientes' }
+  | { tipo: 'ganadas' }
+  | { tipo: 'corregir'; vacacion: VacacionPendiente }
   | { tipo: 'registro'; registro: Registro }
   | { tipo: 'formulario'; registro: Registro | null; fecha: string | null }
   | { tipo: 'eliminar'; registro: Registro }
@@ -37,18 +43,20 @@ const DIAS_SEMANA = ['LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB', 'DOM'];
 
 @Component({
   selector: 'app-detalle',
-  imports: [RouterLink, Encabezado, Pie, Icono, ModalLista, ModalPendientes, ModalRegistro, ModalFormulario, ModalEliminar, ModalReporte],
+  imports: [RouterLink, Encabezado, Pie, Icono, ModalLista, ModalPendientes, ModalGanadas, ModalRegistro, ModalFormulario, ModalEliminar, ModalReporte],
   templateUrl: './detalle.html',
   styleUrl: './detalle.scss',
   host: { '(document:click)': 'clicFuera($event)' },
 })
 export class Detalle {
   private readonly api = inject(ApiService);
+  protected readonly esAdmin = inject(AuthService).esAdmin;
 
   /** Parámetro de la ruta /trabajadores/:id */
   readonly id = input.required<string>();
   protected readonly q = inject(ActivatedRoute).snapshot.queryParamMap.get('q');
 
+  protected readonly dmy = dmy;
   protected readonly diasSemana = DIAS_SEMANA;
   protected readonly trabajador = signal<Trabajador | null>(null);
   protected readonly tipos = signal<TipoRegistro[]>([]);
@@ -56,6 +64,8 @@ export class Detalle {
   protected readonly registros = signal<Registro[]>([]);
   /** Feriados creados para el año visible. */
   protected readonly feriados = signal<Feriado[]>([]);
+  /** Años, desde el de ingreso (mínimo 2024) hasta el anterior al actual, sin vacaciones ganadas registradas. */
+  protected readonly aniosFaltantes = signal<number[]>([]);
   protected readonly error = signal<ErrorApi | null>(null);
   protected readonly ventana = signal<Ventana | null>(null);
 
@@ -95,6 +105,7 @@ export class Detalle {
     const ultimo = new Date(anio, mes + 1, 0);
     const hoyIso = iso(this.hoy);
     const regs = this.registros();
+    const trabajador = this.trabajador();
     const feriados = new Map(this.feriados().map((f) => [f.fecha, f]));
 
     const semanas: Celda[][] = [];
@@ -107,12 +118,11 @@ export class Detalle {
           fecha: f,
           dia: d.getDate(),
           delMes: d.getMonth() === mes,
+          sinLabores: !!trabajador && !laboraba(trabajador, f),
           finDeSemana: d.getDay() === 0 || d.getDay() === 6,
           hoy: f === hoyIso,
           feriado: d.getMonth() === mes ? (feriados.get(f) ?? null) : null,
-          // Salvo vacaciones, los registros no ocupan sábados ni domingos
-          eventos: regs.filter((r) => r.fechaDesde <= f && r.fechaHasta >= f
-            && (r.tipo.codigo === CODIGO_VACACIONES || !(d.getDay() === 0 || d.getDay() === 6))),
+          eventos: regs.filter((r) => r.fechaDesde <= f && r.fechaHasta >= f),
         });
         d.setDate(d.getDate() + 1);
       }
@@ -151,9 +161,10 @@ export class Detalle {
 
   private async cargarTrabajador(id: number): Promise<void> {
     try {
-      const [t, tipos] = await Promise.all([this.api.trabajador(id), this.api.tipos()]);
+      const [t, tipos, faltantes] = await Promise.all([this.api.trabajador(id), this.api.tipos(), this.api.aniosSinVacaciones(id)]);
       this.trabajador.set(t);
       this.tipos.set(tipos);
+      this.aniosFaltantes.set(faltantes);
     } catch (e) {
       this.error.set(aErrorApi(e));
     }
@@ -240,11 +251,32 @@ export class Detalle {
     this.ventana.set({ tipo: 'pendientes' });
   }
 
+  // ---------- Vacaciones ganadas (solo administradores) ----------
+  protected registrarVacaciones(): void {
+    this.ventana.set({ tipo: 'ganadas' });
+  }
+
+  protected alRegistrarVacaciones(faltantes: number[]): void {
+    this.aniosFaltantes.set(faltantes);
+    this.ventana.set(null);
+    this.recargar(); // actualiza los días pendientes
+  }
+
+  protected corregirVacaciones(vacacion: VacacionPendiente): void {
+    this.ventana.set({ tipo: 'corregir', vacacion });
+  }
+
+  /** Vuelve a la lista de pendientes, que se actualiza con los días corregidos. */
+  protected alCorregirVacaciones(): void {
+    this.ventana.set({ tipo: 'pendientes' });
+    this.recargar();
+  }
+
   // ---------- Calendario ----------
   /** Clic en el espacio en blanco de un día libre → nuevo registro en esa fecha. */
   protected clicDia(c: Celda): void {
     // Un día que ya tiene un registro queda bloqueado: no se puede crear otro encima
-    if (!c.delMes || c.eventos.length) return;
+    if (!c.delMes || c.sinLabores || c.eventos.length) return;
     this.ventana.set({ tipo: 'formulario', registro: null, fecha: c.fecha });
   }
 

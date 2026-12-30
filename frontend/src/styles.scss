@@ -89,6 +89,15 @@ select.control {
   p { color: #7a2a22; font-size: 13px; line-height: 19px; }
 }
 
+/* ---------- Aviso ---------- */
+.aviso { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: var(--radius-control);
+  background: #fff8e1; border: 1px solid #e0b000; color: #6b4e00;
+  app-icono { flex: none; display: flex; }
+  div { flex: 1; min-width: 0; }
+  p { font-size: 13px; line-height: 19px; }
+  .btn { flex: none; } }
+@media (max-width: 640px) { .aviso { flex-wrap: wrap; .btn { width: 100%; } } }
+
 /* ---------- Ventanas emergentes (modales) ---------- */
 .overlay {
   position: fixed; inset: 0; z-index: 100; background: var(--overlay);

@@ -1,8 +1,8 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { ErrorApi, Establecimiento, Feriado, FeriadoFijo, FeriadoFijoRequest, FeriadoRequest, GeneracionFeriados, Registro, RegistroRequest,
-  Resumen, SugerenciaUsuario, TipoRegistro, Trabajador, Usuario, UsuarioRequest } from './modelos';
+import { Adelanto, Catalogos, ErrorApi, Establecimiento, EstimadoAnual, Feriado, FeriadoFijo, FeriadoFijoRequest, FeriadoRequest, GeneracionFeriados, Registro, RegistroRequest, ReingresoRequest,
+  Resumen, SugerenciaUsuario, TipoRegistro, Trabajador, TrabajadorDatos, Usuario, UsuarioRequest, VacacionGanadaRequest } from './modelos';
 
 /** Acceso a la API REST del backend Spring Boot (vía el proxy /api de Angular). */
 @Injectable({ providedIn: 'root' })
@@ -23,6 +23,27 @@ export class ApiService {
     return firstValueFrom(this.http.get<Trabajador>(`/api/trabajadores/${id}`));
   }
 
+  // ---------- Alta y edición de trabajadores (solo administradores) ----------
+  catalogos(): Promise<Catalogos> {
+    return firstValueFrom(this.http.get<Catalogos>('/api/trabajadores/catalogos'));
+  }
+
+  datosTrabajador(id: number): Promise<TrabajadorDatos> {
+    return firstValueFrom(this.http.get<TrabajadorDatos>(`/api/trabajadores/${id}/datos`));
+  }
+
+  /** Crea el trabajador o, si viene id, lo actualiza. */
+  guardarTrabajador(id: number | null, req: TrabajadorDatos): Promise<Trabajador> {
+    return firstValueFrom(id == null
+      ? this.http.post<Trabajador>('/api/trabajadores', req)
+      : this.http.put<Trabajador>(`/api/trabajadores/${id}`, req));
+  }
+
+  /** Empieza un periodo de labores nuevo y conserva el anterior. */
+  reingresar(id: number, req: ReingresoRequest): Promise<Trabajador> {
+    return firstValueFrom(this.http.post<Trabajador>(`/api/trabajadores/${id}/reingreso`, req));
+  }
+
   resumen(id: number, anio: number, mes: number): Promise<Resumen> {
     return firstValueFrom(this.http.get<Resumen>(`/api/trabajadores/${id}/resumen`, { params: { anio, mes } }));
   }
@@ -31,6 +52,33 @@ export class ApiService {
     const params: Record<string, string | number> = { desde, hasta };
     if (tipoId != null) params['tipoId'] = tipoId;
     return firstValueFrom(this.http.get<Registro[]>(`/api/trabajadores/${id}/registros`, { params }));
+  }
+
+  /** Años, desde el de ingreso (mínimo 2024) hasta el anterior al actual, sin vacaciones ganadas registradas. */
+  aniosSinVacaciones(id: number): Promise<number[]> {
+    return firstValueFrom(this.http.get<number[]>(`/api/trabajadores/${id}/vacaciones/faltantes`));
+  }
+
+  /** Solo administradores. Días ganados estimados de un año o, si no se indica, de cada uno que falta registrar. */
+  estimadosVacaciones(id: number, anio?: number): Promise<EstimadoAnual[]> {
+    return firstValueFrom(this.http.get<EstimadoAnual[]>(`/api/trabajadores/${id}/vacaciones/estimados`, { params: anio == null ? {} : { anio } }));
+  }
+
+  /** Solo administradores. Corrige unas vacaciones ganadas ya registradas. */
+  corregirVacaciones(id: number, vacacion: VacacionGanadaRequest): Promise<void> {
+    return firstValueFrom(this.http.put<void>(`/api/trabajadores/${id}/vacaciones`, vacacion));
+  }
+
+  /** Días que se pueden adelantar del año de la fecha desde. registroId: registro que se está editando. */
+  adelanto(id: number, desde: string, registroId?: number): Promise<Adelanto> {
+    const params: Record<string, string | number> = { desde };
+    if (registroId != null) params['registroId'] = registroId;
+    return firstValueFrom(this.http.get<Adelanto>(`/api/trabajadores/${id}/vacaciones/adelanto`, { params }));
+  }
+
+  /** Solo administradores. Devuelve los años que siguen faltando. */
+  registrarVacaciones(id: number, vacaciones: VacacionGanadaRequest[]): Promise<number[]> {
+    return firstValueFrom(this.http.post<number[]>(`/api/trabajadores/${id}/vacaciones`, { vacaciones }));
   }
 
   crearRegistro(trabajadorId: number, req: RegistroRequest): Promise<Registro> {

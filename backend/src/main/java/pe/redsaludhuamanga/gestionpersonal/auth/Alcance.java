@@ -4,6 +4,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
+import pe.redsaludhuamanga.gestionpersonal.domain.Rol;
 import pe.redsaludhuamanga.gestionpersonal.domain.Trabajador;
 import pe.redsaludhuamanga.gestionpersonal.service.NegocioException;
 
@@ -16,12 +17,21 @@ public class Alcance {
 
     /** Id del único establecimiento permitido, o null si puede ver todos. */
     public Integer establecimientoId() {
+        AuthService.Sesion sesion = sesion();
+        return sesion.todos() ? null : sesion.establecimientoId();
+    }
+
+    public boolean esAdmin() {
+        return sesion().rol() == Rol.ADMIN;
+    }
+
+    private static AuthService.Sesion sesion() {
         Object s = RequestContextHolder.currentRequestAttributes()
                 .getAttribute(AuthInterceptor.ATRIBUTO_SESION, RequestAttributes.SCOPE_REQUEST);
         if (!(s instanceof AuthService.Sesion sesion)) {
             throw new IllegalStateException("No hay una sesión en la petición actual");
         }
-        return sesion.todos() ? null : sesion.establecimientoId();
+        return sesion;
     }
 
     public Trabajador verificar(Trabajador t) {

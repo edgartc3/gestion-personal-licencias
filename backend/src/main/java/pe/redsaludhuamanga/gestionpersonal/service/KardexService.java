@@ -13,9 +13,12 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.redsaludhuamanga.gestionpersonal.auth.Alcance;
+import pe.redsaludhuamanga.gestionpersonal.domain.Establecimiento;
+import pe.redsaludhuamanga.gestionpersonal.domain.PeriodoLaboral;
 import pe.redsaludhuamanga.gestionpersonal.domain.Registro;
 import pe.redsaludhuamanga.gestionpersonal.domain.TipoRegistro;
 import pe.redsaludhuamanga.gestionpersonal.domain.Trabajador;
+import pe.redsaludhuamanga.gestionpersonal.repository.PeriodoLaboralRepository;
 import pe.redsaludhuamanga.gestionpersonal.repository.RegistroRepository;
 import pe.redsaludhuamanga.gestionpersonal.repository.TipoRegistroRepository;
 import pe.redsaludhuamanga.gestionpersonal.repository.TrabajadorRepository;
@@ -34,6 +37,7 @@ import java.util.stream.Collectors;
 /**
  * Kardex de asistencia de todo el personal en Excel: una hoja por mes, una fila por trabajador,
  * una columna por día (vacía = día normal, o el código 1-10 del tipo de registro) y totales por código.
+ * Quien reingresó figura en cada mes con el establecimiento, cargo y régimen que tenía entonces.
  * Sigue el formato del "Kardex U.E. 406 Red Hga." con una presentación más limpia:
  * cada código lleva el color de su tipo de registro (el mismo del calendario del sistema).
  */
@@ -88,13 +92,15 @@ public class KardexService {
     private final TrabajadorRepository trabajadores;
     private final RegistroRepository registros;
     private final TipoRegistroRepository tipos;
+    private final PeriodoLaboralRepository periodos;
     private final Alcance alcance;
 
     public KardexService(TrabajadorRepository trabajadores, RegistroRepository registros, TipoRegistroRepository tipos,
-                         Alcance alcance) {
+                         PeriodoLaboralRepository periodos, Alcance alcance) {
         this.trabajadores = trabajadores;
         this.registros = registros;
         this.tipos = tipos;
+        this.periodos = periodos;
         this.alcance = alcance;
     }
 
@@ -121,6 +127,11 @@ public class KardexService {
         // Personal activo + quien tenga registros en el periodo aunque hoy esté inactivo
         Map<Integer, Trabajador> personal = new LinkedHashMap<>();
         trabajadores.activos(establecimientoId).forEach(t -> personal.put(t.getId(), t));
+        Map<Integer, List<PeriodoLaboral>> anteriores = periodos.todos().stream()
+                .collect(Collectors.groupingBy(p -> p.getTrabajador().getId()));
+        // Activos que hoy están en otro establecimiento: hoja a hoja se ve si estuvieron en este
+        anteriores.values().stream().map(l -> l.getFirst().getTrabajador()).filter(Trabajador::isActivo)
+                .forEach(t -> personal.putIfAbsent(t.getId(), t));
         porTrabajador.values().forEach(l -> personal.putIfAbsent(l.getFirst().getTrabajador().getId(), l.getFirst().getTrabajador()));
         List<Trabajador> lista = personal.values().stream()
                 .sorted(Comparator.comparing(Trabajador::getApellidos, String.CASE_INSENSITIVE_ORDER)
@@ -139,14 +150,21 @@ public class KardexService {
             colores[i] = hex(t == null ? null : t.getColor());
         }
 
+        Map<Integer, List<Fila>> filasPorMes = new HashMap<>();
+        for (int mes : mesesOrden) {
+            YearMonth ym = YearMonth.of(anio, mes);
+            filasPorMes.put(mes, lista.stream()
+                    .flatMap(t -> filas(t, anteriores.getOrDefault(t.getId(), List.of()), ym, establecimientoId).stream()).toList());
+        }
+        long total = filasPorMes.values().stream().flatMap(List::stream).map(f -> f.trabajador().getId()).distinct().count();
         String generado = "Generado el " + DMY_HM.format(LocalDateTime.now()) + "  ·  "
-                + lista.size() + (lista.size() == 1 ? " trabajador" : " trabajadores");
+                + total + (total == 1 ? " trabajador" : " trabajadores");
 
         try (SXSSFWorkbook wb = new SXSSFWorkbook(200)) {
             wb.setCompressTempFiles(true);
             Estilos e = new Estilos(wb, colores);
             for (int mes : mesesOrden) {
-                hoja(wb, e, YearMonth.of(anio, mes), lista, porTrabajador, nombres, generado);
+                hoja(wb, e, YearMonth.of(anio, mes), filasPorMes.get(mes), porTrabajador, nombres, generado);
             }
             wb.setForceFormulaRecalculation(true);
             ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -169,7 +187,43 @@ public class KardexService {
 
     // ---------------------------------------------------------------------
 
-    private void hoja(SXSSFWorkbook wb, Estilos e, YearMonth ym, List<Trabajador> lista,
+    /** Una fila de la hoja. desde y hasta: periodo de labores de la fila; null = sin límite. */
+    private record Fila(Trabajador trabajador, String cargo, String regimen, String establecimiento,
+                        LocalDate desde, LocalDate hasta) {
+        boolean incluye(LocalDate ini, LocalDate fin) {
+            return (desde == null || !ini.isBefore(desde)) && (hasta == null || !fin.isAfter(hasta));
+        }
+    }
+
+    /**
+     * Filas del trabajador en un mes: una con sus datos actuales o, si reingresó, una por cada periodo que laboró
+     * ese mes (ninguna si no laboró). Con un establecimiento, solo los periodos en él.
+     */
+    private static List<Fila> filas(Trabajador t, List<PeriodoLaboral> anteriores, YearMonth ym, Integer establecimientoId) {
+        LocalDate ini = ym.atDay(1);
+        LocalDate fin = ym.atEndOfMonth();
+        List<Fila> l = new ArrayList<>();
+        for (PeriodoLaboral p : anteriores) {
+            if ((p.getFechaInicio() == null || !p.getFechaInicio().isAfter(fin)) && !p.getFechaFin().isBefore(ini)
+                    && permitido(p.getEstablecimiento(), establecimientoId)) {
+                l.add(new Fila(t, p.getCargo().getNombre(), p.getRegimenLaboral(), p.getEstablecimiento().getNombre(),
+                        p.getFechaInicio(), p.getFechaFin()));
+            }
+        }
+        boolean reingreso = !anteriores.isEmpty();
+        if (permitido(t.getEstablecimiento(), establecimientoId) && (!reingreso || !t.getFechaInicio().isAfter(fin)
+                && (t.getFechaFin() == null || !t.getFechaFin().isBefore(ini)))) {
+            l.add(new Fila(t, t.getCargo().getNombre(), t.getRegimenLaboral(), t.getEstablecimiento().getNombre(),
+                    reingreso ? t.getFechaInicio() : null, reingreso ? t.getFechaFin() : null));
+        }
+        return l;
+    }
+
+    private static boolean permitido(Establecimiento e, Integer establecimientoId) {
+        return establecimientoId == null || establecimientoId.equals(e.getId());
+    }
+
+    private void hoja(SXSSFWorkbook wb, Estilos e, YearMonth ym, List<Fila> lista,
                       Map<Integer, List<Registro>> porTrabajador, String[] nombres, String generado) {
         String nombreMes = MESES[ym.getMonthValue() - 1];
         SXSSFSheet s = wb.createSheet(nombreMes);
@@ -248,9 +302,11 @@ public class KardexService {
         LocalDate iniMes = ym.atDay(1);
         LocalDate finMes = ym.atEndOfMonth();
         int n = 0;
-        for (Trabajador t : lista) {
+        for (Fila f : lista) {
+            Trabajador t = f.trabajador();
             List<Registro> delMes = porTrabajador.getOrDefault(t.getId(), List.of()).stream()
-                    .filter(x -> !x.getFechaDesde().isAfter(finMes) && !x.getFechaHasta().isBefore(iniMes))
+                    .filter(x -> !x.getFechaDesde().isAfter(finMes) && !x.getFechaHasta().isBefore(iniMes)
+                            && f.incluye(x.getFechaDesde(), x.getFechaHasta()))
                     .toList();
             int filaIdx = FILA_DATOS + n;
             Row r = s.createRow(filaIdx);
@@ -258,13 +314,13 @@ public class KardexService {
             numero(r, 0, ++n, e.numero);
             texto(r, 1, (t.getApellidos() + " " + t.getNombres()).toUpperCase(Locale.ROOT), e.nombre);
             texto(r, 2, t.getDni(), e.centro);
-            texto(r, 3, t.getCargo().getNombre(), e.dato);
-            texto(r, 4, t.getRegimenLaboral(), e.dato);
-            texto(r, 5, t.getEstablecimiento().getNombre(), e.dato);
+            texto(r, 3, f.cargo(), e.dato);
+            texto(r, 4, f.regimen(), e.dato);
+            texto(r, 5, f.establecimiento(), e.dato);
 
             for (int d = 1; d <= 31; d++) {
                 int col = COL_DIA1 + d - 1;
-                if (d > diasMes) {
+                if (d > diasMes || !f.incluye(ym.atDay(d), ym.atDay(d))) { // no existe o no laboraba (reingreso)
                     texto(r, col, "", e.sinDia);
                     continue;
                 }
@@ -312,8 +368,8 @@ public class KardexService {
 
         // ----- Nota al pie -----
         Row rNota = s.createRow(FILA_DATOS + n + 2);
-        texto(rNota, 1, "Celda vacía = día laborado sin incidencias.  Los números indican el código de la incidencia (ver leyenda).  "
-                + "Sábados y domingos sombreados.  Vacaciones: días calendario; demás tipos: de lunes a viernes.", e.nota);
+        texto(rNota, 1, "Celda vacía = día laborado sin incidencias.  Gris = no laboraba en esa fecha (reingresos).  Los números indican el código de la incidencia (ver leyenda).  "
+                + "Sábados y domingos sombreados.  Se cuentan días calendario.", e.nota);
 
         // Inmovilizar encabezados y datos del trabajador; filtros; impresión en A4 horizontal
         s.createFreezePane(COL_DIA1, FILA_DATOS);

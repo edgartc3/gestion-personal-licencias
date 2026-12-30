@@ -1,12 +1,17 @@
 package pe.redsaludhuamanga.gestionpersonal.web.dto;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import pe.redsaludhuamanga.gestionpersonal.domain.Establecimiento;
 import pe.redsaludhuamanga.gestionpersonal.domain.Feriado;
 import pe.redsaludhuamanga.gestionpersonal.domain.FeriadoFijo;
+import pe.redsaludhuamanga.gestionpersonal.domain.PeriodoLaboral;
 import pe.redsaludhuamanga.gestionpersonal.domain.Registro;
 import pe.redsaludhuamanga.gestionpersonal.domain.Rol;
 import pe.redsaludhuamanga.gestionpersonal.domain.TipoRegistro;
@@ -75,14 +80,76 @@ public final class Dtos {
     }
 
     // ---------- Trabajadores ----------
+    /** fechaInicio: null si no se conoce; fechaFin: null si sigue laborando. */
     public record TrabajadorDto(Integer id, String dni, String tipoDocumento, String apellidoPaterno,
                                 String apellidoMaterno, String nombres, String nombreCompleto,
-                                String cargo, String establecimiento, String regimenLaboral, String iniciales) {
+                                String cargo, String establecimiento, String regimenLaboral, String iniciales,
+                                LocalDate fechaInicio, LocalDate fechaFin, boolean activo,
+                                List<PeriodoDto> periodosAnteriores) {
+        /** Para listas: sin los periodos anteriores, que exigirían una consulta por trabajador. */
         public static TrabajadorDto de(Trabajador t) {
+            return de(t, List.of());
+        }
+
+        public static TrabajadorDto conPeriodos(Trabajador t) {
+            return de(t, t.getPeriodosAnteriores().stream().map(PeriodoDto::de).toList());
+        }
+
+        private static TrabajadorDto de(Trabajador t, List<PeriodoDto> periodos) {
             String ini = inicial(t.getNombres()) + inicial(t.getApellidoPaterno());
             return new TrabajadorDto(t.getId(), t.getDni(), t.getTipoDocumento().getNombre(), t.getApellidoPaterno(),
                     t.getApellidoMaterno(), t.getNombres(), t.getNombreCompleto(),
-                    t.getCargo().getNombre(), t.getEstablecimiento().getNombre(), t.getRegimenLaboral(), ini.toUpperCase());
+                    t.getCargo().getNombre(), t.getEstablecimiento().getNombre(), t.getRegimenLaboral(), ini.toUpperCase(),
+                    t.getFechaInicio(), t.getFechaFin(), t.isActivo(), periodos);
+        }
+    }
+
+    /** Periodo de labores terminado antes del actual. fechaInicio: null si no se conoce. */
+    public record PeriodoDto(String establecimiento, String cargo, String regimenLaboral, LocalDate fechaInicio, LocalDate fechaFin) {
+        public static PeriodoDto de(PeriodoLaboral p) {
+            return new PeriodoDto(p.getEstablecimiento().getNombre(), p.getCargo().getNombre(), p.getRegimenLaboral(),
+                    p.getFechaInicio(), p.getFechaFin());
+        }
+    }
+
+    /** Reingreso: fin del periodo que se cierra y datos laborales del nuevo. */
+    public record ReingresoRequest(@NotNull(message = "Ingrese el fin del periodo anterior") LocalDate finAnterior,
+                                   @NotNull(message = "Ingrese la fecha de reingreso") LocalDate fechaInicio,
+                                   @NotNull(message = "Seleccione el establecimiento") Integer establecimientoId,
+                                   @NotNull(message = "Seleccione el cargo") Integer cargoId,
+                                   @NotNull(message = "Seleccione la condición laboral") Integer condicionLaboralId,
+                                   @NotBlank(message = "Seleccione el régimen laboral") String regimenLaboral) {
+    }
+
+    public record OpcionDto(Integer id, String nombre) {
+    }
+
+    /** Opciones de las listas para crear o editar un trabajador. */
+    public record CatalogosDto(List<OpcionDto> tiposDocumento, List<OpcionDto> generos, List<OpcionDto> profesiones,
+                               List<OpcionDto> cargos, List<OpcionDto> condiciones, List<OpcionDto> establecimientos,
+                               List<String> regimenes) {
+    }
+
+    /** Datos personales y laborales, para llenar el formulario y para guardarlo. activo: null = no cambia. */
+    public record TrabajadorDatos(@NotNull(message = "Seleccione el tipo de documento") Integer tipoDocumentoId,
+                                  @NotBlank(message = "Ingrese el número de documento") String dni,
+                                  @NotBlank(message = "Ingrese el apellido paterno")
+                                  @Size(max = 60, message = "El apellido paterno no debe superar 60 caracteres") String apellidoPaterno,
+                                  @Size(max = 60, message = "El apellido materno no debe superar 60 caracteres") String apellidoMaterno,
+                                  @NotBlank(message = "Ingrese los nombres")
+                                  @Size(max = 100, message = "Los nombres no deben superar 100 caracteres") String nombres,
+                                  @NotNull(message = "Seleccione el género") Integer generoId,
+                                  Integer profesionId,
+                                  @NotNull(message = "Seleccione el cargo") Integer cargoId,
+                                  @NotNull(message = "Seleccione la condición laboral") Integer condicionLaboralId,
+                                  @NotNull(message = "Seleccione el establecimiento") Integer establecimientoId,
+                                  @NotBlank(message = "Seleccione el régimen laboral") String regimenLaboral,
+                                  LocalDate fechaInicio, LocalDate fechaFin, Boolean activo) {
+        public static TrabajadorDatos de(Trabajador t) {
+            return new TrabajadorDatos(t.getTipoDocumento().getId(), t.getDni(), t.getApellidoPaterno(), t.getApellidoMaterno(),
+                    t.getNombres(), t.getGenero().getId(), t.getProfesion() == null ? null : t.getProfesion().getId(),
+                    t.getCargo().getId(), t.getCondicionLaboral().getId(), t.getEstablecimiento().getId(),
+                    t.getRegimenLaboral(), t.getFechaInicio(), t.getFechaFin(), t.isActivo());
         }
     }
 
@@ -114,14 +181,38 @@ public final class Dtos {
     }
 
     /** Vacaciones ganadas de un año (tabla vacacion, estado activo) y los días ya usados de ellas (vacacion_uso). */
-    public record VacacionPendienteDto(int anio, int dias, int usados, LocalDate fechaRegistro) {
+    public record VacacionPendienteDto(int anio, int dias, int usados, LocalDate fechaRegistro, String documento) {
         public static VacacionPendienteDto de(VacacionGanada v, int usados) {
-            return new VacacionPendienteDto(v.getAnio(), v.getDias(), usados, v.getCreadoEn().toLocalDate());
+            return new VacacionPendienteDto(v.getAnio(), v.getDias(), usados, v.getCreadoEn().toLocalDate(), v.getDocumento());
         }
 
         public int saldo() {
             return Math.max(0, dias - usados);
         }
+    }
+
+    /**
+     * Adelanto de vacaciones del año en curso.
+     * estimado: días generados hasta el día anterior al inicio de las vacaciones; proyeccion: al 31 de diciembre;
+     * usados: días ya adelantados; tienePendientes: si quedan días de años anteriores (entonces no se adelanta).
+     */
+    public record AdelantoDto(int anio, int estimado, int proyeccion, int usados, int disponibles, boolean tienePendientes) {
+    }
+
+    /** Referencia para registrar o corregir las ganadas de un año: días estimados y días que ya se adelantaron. */
+    public record EstimadoAnualDto(int anio, int estimado, int adelantados) {
+    }
+
+    /** Vacaciones ganadas de un año que registra el administrador. */
+    public record VacacionGanadaRequest(@NotNull(message = "Indique el año") Integer anio,
+                                        @NotNull(message = "Ingrese los días ganados")
+                                        @Min(value = 1, message = "Los días ganados deben ser al menos 1")
+                                        @Max(value = 60, message = "Los días ganados no deben superar 60") Integer dias,
+                                        @Size(max = 150, message = "El documento no debe superar 150 caracteres") String documento) {
+    }
+
+    public record VacacionesGanadasRequest(@NotEmpty(message = "Ingrese los días de al menos un año")
+                                           List<@Valid @NotNull VacacionGanadaRequest> vacaciones) {
     }
 
     public record VacacionesDto(int usadosAnio, List<VacacionPendienteDto> pendientes, int usadosMes) {

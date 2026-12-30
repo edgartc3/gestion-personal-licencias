@@ -1,6 +1,7 @@
 package pe.redsaludhuamanga.gestionpersonal.domain;
 
 import jakarta.persistence.*;
+import java.util.Set;
 
 @Entity
 @Table(name = "tipo_registro")
@@ -8,6 +9,10 @@ public class TipoRegistro {
 
     /** Código del tipo de vacaciones: se valida contra los días disponibles del trabajador. */
     public static final String VACACIONES = "VACACIONES";
+
+    public static final String ENFERMEDAD = "ENFERMEDAD";
+    /** Tipos sin goce de remuneraciones o injustificados: no generan vacaciones. */
+    public static final Set<String> NO_GENERAN_VACACIONES = Set.of("MOTIVOS_PARTICULARES", "FALTAS", "SIN_GOCE_HABER");
 
     @Id
     private Integer id;

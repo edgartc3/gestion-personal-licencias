@@ -20,12 +20,33 @@
         <div class="ficha-datos">
           <h1>{{ t.nombreCompleto }}</h1>
           <p>{{ t.tipoDocumento }} {{ t.dni }} · {{ t.cargo }} · {{ t.establecimiento }} · {{ t.regimenLaboral }}</p>
+          @if (t.fechaInicio) {
+            <p>Inicio de labores: {{ dmy(t.fechaInicio) }} · {{ t.fechaFin ? 'Fin de labores: ' + dmy(t.fechaFin) : 'Sigue laborando' }}</p>
+          }
+          @for (p of t.periodosAnteriores; track p.fechaFin) {
+            <p>Periodo anterior: {{ p.establecimiento }} · {{ p.cargo }} · {{ p.fechaInicio ? dmy(p.fechaInicio) + ' al' : 'hasta el' }} {{ dmy(p.fechaFin) }}</p>
+          }
         </div>
         <button type="button" class="btn btn-secundario btn-reporte" (click)="abrirReporte()"
                 [disabled]="!tipos().length" title="Descargar el reporte de vacaciones y licencias en PDF">
           <app-icono nombre="descargar" [tamano]="16" /> Descargar reporte
         </button>
       </section>
+
+      <!-- Años sin vacaciones ganadas: todos ven el aviso, solo el administrador las registra -->
+      @if (aniosFaltantes().length) {
+        <div class="aviso" role="status">
+          <app-icono nombre="alerta" [tamano]="20" />
+          <div>
+            <strong>Faltan registrar vacaciones ganadas</strong>
+            <p>{{ aniosFaltantes().length === 1 ? 'Año' : 'Años' }}: {{ aniosFaltantes().join(', ') }}.
+              @if (!esAdmin()) { Solicite a un administrador que las registre. }</p>
+          </div>
+          @if (esAdmin()) {
+            <button type="button" class="btn btn-primario" (click)="registrarVacaciones()">Registrar vacaciones ganadas</button>
+          }
+        </div>
+      }
 
       <!-- Sección 1 · Resumen -->
       <section>
@@ -124,11 +145,12 @@
           @for (semana of semanas(); track semana[0].fecha) {
             <div class="fila" role="row">
               @for (c of semana; track c.fecha) {
-                <div role="gridcell" class="celda" [class.fuera]="!c.delMes" [class.finde]="c.finDeSemana" [class.feriado]="c.feriado"
+                <div role="gridcell" class="celda" [class.fuera]="!c.delMes" [class.sin-labores]="c.delMes && c.sinLabores" [class.finde]="c.finDeSemana" [class.feriado]="c.feriado"
                      [class.ocupado]="c.delMes && c.eventos.length"
-                     [attr.tabindex]="c.delMes && !c.eventos.length ? 0 : null" (click)="clicDia(c)" (keydown.enter)="clicDia(c)"
-                     [attr.title]="c.delMes && c.eventos.length ? 'Este día ya tiene un registro' : null"
-                     [attr.aria-label]="c.delMes && !c.eventos.length ? 'Crear registro el ' + c.dia + ' de ' + mesMinuscula() + (c.feriado ? ', feriado: ' + c.feriado.nombre : '') : null">
+                     [attr.aria-disabled]="c.delMes && c.sinLabores ? true : null"
+                     [attr.tabindex]="c.delMes && !c.sinLabores && !c.eventos.length ? 0 : null" (click)="clicDia(c)" (keydown.enter)="clicDia(c)"
+                     [attr.title]="!c.delMes ? null : c.eventos.length ? 'Este día ya tiene un registro' : c.sinLabores ? 'Fuera de su periodo de labores' : null"
+                     [attr.aria-label]="c.delMes && !c.sinLabores && !c.eventos.length ? 'Crear registro el ' + c.dia + ' de ' + mesMinuscula() + (c.feriado ? ', feriado: ' + c.feriado.nombre : '') : null">
                   <span class="dia" [class.hoy]="c.hoy">{{ c.dia }}</span>
                   @if (c.feriado; as f) {
                     <span class="nombre-feriado" [title]="'Feriado: ' + f.nombre + (f.documento ? ' – ' + f.documento : '')">{{ f.nombre }}</span>
@@ -157,7 +179,16 @@
           }
           @case ('pendientes') {
             <app-modal-pendientes [trabajador]="t" [tipo]="panelVacaciones()?.tipo"
-                                  [pendientes]="vacacionesPendientes()" (cerrar)="cerrarVentana()" />
+                                  [pendientes]="vacacionesPendientes()" (cerrar)="cerrarVentana()"
+                                  (editar)="corregirVacaciones($event)" />
+          }
+          @case ('corregir') {
+            <app-modal-ganadas [trabajador]="t" [editar]="v.vacacion" (cerrar)="ventana.set({ tipo: 'pendientes' })"
+                               (corregido)="alCorregirVacaciones()" />
+          }
+          @case ('ganadas') {
+            <app-modal-ganadas [trabajador]="t" [anios]="aniosFaltantes()" (cerrar)="cerrarVentana()"
+                               (guardado)="alRegistrarVacaciones($event)" />
           }
           @case ('registro') {
             <app-modal-registro [trabajador]="t" [registro]="v.registro" (cerrar)="cerrarVentana()"

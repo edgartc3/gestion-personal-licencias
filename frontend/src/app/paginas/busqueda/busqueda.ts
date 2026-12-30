@@ -6,6 +6,8 @@ import { ErrorApi, Trabajador } from '../../core/modelos';
 import { Encabezado } from '../../compartido/encabezado';
 import { Icono } from '../../compartido/iconos';
 import { Pie } from '../../compartido/pie';
+import { ModalReingreso } from './modal-reingreso';
+import { ModalTrabajador } from './modal-trabajador';
 import { ReporteGeneral } from './reporte-general';
 
 /** Espera tras la última tecla antes de consultar al backend. */
@@ -14,7 +16,7 @@ const MINIMO = 2;
 
 @Component({
   selector: 'app-busqueda',
-  imports: [RouterLink, Encabezado, Pie, Icono, ReporteGeneral],
+  imports: [RouterLink, Encabezado, Pie, Icono, ModalReingreso, ModalTrabajador, ReporteGeneral],
   templateUrl: './busqueda.html',
   styleUrl: './busqueda.scss',
 })
@@ -24,6 +26,9 @@ export class Busqueda {
 
   private readonly auth = inject(AuthService);
 
+  protected readonly esAdmin = this.auth.esAdmin;
+  /** Formulario abierto: trabajador null = nuevo. */
+  protected readonly ventana = signal<{ trabajador: Trabajador | null; reingreso?: boolean } | null>(null);
   protected readonly minimo = MINIMO;
   protected readonly soloEstablecimiento = computed(() => this.auth.sesion()?.soloEstablecimiento);
   /** Al volver desde el detalle se recupera la última búsqueda (?q=...). */
@@ -57,6 +62,19 @@ export class Busqueda {
   protected borrar(campo: HTMLInputElement): void {
     this.texto.set('');
     campo.focus();
+  }
+
+  /** Abre el formulario sin entrar al detalle (la fila completa es un enlace). */
+  protected editar(ev: Event, t: Trabajador, reingreso = false): void {
+    ev.stopPropagation();
+    this.ventana.set({ trabajador: t, reingreso });
+  }
+
+  /** Editado: se actualiza su fila. Nuevo: se busca por su documento para que aparezca en la lista. */
+  protected alGuardar(t: Trabajador): void {
+    if (this.ventana()?.trabajador) this.resultados.update((rs) => rs.map((r) => (r.id === t.id ? t : r)));
+    else this.texto.set(t.dni);
+    this.ventana.set(null);
   }
 
   private limpiar(): void {
